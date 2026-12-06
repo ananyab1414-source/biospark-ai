@@ -4,10 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#FAF9F6">
-  <meta name="description" content="A browser-based biotechnology research hub with practical exam prep, reagent recipes, and lab calculators.">
+  <meta name="description" content="A browser-based biotechnology research hub with practical exam prep, reagent recipes, 3D molecular modeling, and lab calculators.">
   <title>BioSpark AI | First-Year Biotech Research &amp; Lab Hub</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cdefs%3E%3CradialGradient id='g' cx='35%25' cy='25%25'%3E%3Cstop stop-color='%232B4B40'/%3E%3Cstop offset='1' stop-color='%23132A24'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='40' height='40' rx='12' fill='url(%23g)'/%3E%3Cpath d='M9 5c0 5 10 5 10 10S9 20 9 25s10 5 10 10M19 5c0 5-10 5-10 10s10 5 10 10-10 5-10 10M9 5h10M9 15h10M9 25h10M9 35h10' fill='none' stroke='%235C8D7B' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='m29 7 1.8 5.2L36 14l-5.2 1.8L29 21l-1.8-5.2L22 14l5.2-1.8z' fill='%23D46A4E'/%3E%3Ccircle cx='33.5' cy='23' r='1' fill='%23EBF2EE'/%3E%3C/svg%3E">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- Three.js r128 CDN for interactive 3D molecular visualizations and ambient particle field -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -37,13 +39,28 @@
     }
 
     * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
-    body { margin: 0; color: var(--ink); background-color: var(--bg); background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23grain)' opacity='.12'/%3E%3C/svg%3E"); background-size: 180px 180px; font-family: var(--sans); line-height: 1.6; }
-    button, input, select { font: inherit; }
+    html { scroll-behavior: smooth; scroll-padding-top: 110px; }
+    body { margin: 0; color: var(--ink); background-color: var(--bg); background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23grain)' opacity='.12'/%3E%3C/svg%3E"); background-size: 180px 180px; font-family: var(--sans); line-height: 1.6; overflow-x: hidden; }
+    button, input, select, textarea { font: inherit; }
     button { color: inherit; }
     a { color: var(--teal-dark); }
     button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid rgba(212,106,78,.35); outline-offset: 2px; }
-    .shell { width: min(1180px, calc(100% - 40px)); margin-inline: auto; }
+    .shell { width: min(1180px, calc(100% - 40px)); margin-inline: auto; position: relative; z-index: 1; }
+
+    /* Ambient 3D Particle Canvas Backdrop */
+    #bg-molecular-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.72;
+      transition: opacity 0.4s ease;
+    }
+    body.motion-paused #bg-molecular-canvas {
+      opacity: 0.25;
+    }
 
     .navbar { position: sticky; z-index: 20; top: 0; padding: 12px 0; background: transparent; }
     .nav-inner { min-height: 66px; display: flex; justify-content: space-between; align-items: center; gap: 20px; border: 1px solid rgba(255,255,255,.82); border-radius: 999px; padding: 8px 12px 8px 16px; background: rgba(255,255,255,.8); box-shadow: 0 8px 28px rgba(19,42,36,.07); backdrop-filter: blur(16px); }
@@ -57,6 +74,214 @@
     .tab-btn:hover { transform: translateY(-1px); color: var(--ink); background: var(--surface-soft); }
     .tab-btn.active { color: var(--ink); border-color: rgba(212,106,78,.18); background: #F7ECE7; box-shadow: inset 0 -2px 0 var(--terracotta); }
     .nav-icon { width: 15px; height: 15px; flex: 0 0 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+    /* Motion Sensor Status Pill in Navbar */
+    .motion-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid rgba(20, 125, 131, 0.28);
+      border-radius: 999px;
+      padding: 7px 11px;
+      font-size: 10px;
+      font-weight: 800;
+      font-family: var(--mono);
+      color: #0d666c;
+      background: linear-gradient(135deg, #e8f5f3, #f4fbfa);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .motion-pill:hover {
+      border-color: #147d83;
+      transform: translateY(-1px);
+    }
+    .motion-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #14b8a6;
+      box-shadow: 0 0 8px #14b8a6;
+      animation: pulseDot 2s infinite;
+    }
+    body.motion-paused .motion-dot {
+      background: #94a3b8;
+      box-shadow: none;
+      animation: none;
+    }
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.65; }
+    }
+
+    /* 3D Interactive Tilt Cards & Specular Glare */
+    .tilt-card {
+      transform-style: preserve-3d;
+      will-change: transform;
+      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+      position: relative;
+    }
+    .tilt-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      background: radial-gradient(
+        circle at var(--glare-x, 50%) var(--glare-y, 50%),
+        rgba(255, 255, 255, 0.34),
+        transparent 62%
+      );
+      opacity: var(--glare-opacity, 0);
+      transition: opacity 0.25s ease;
+      z-index: 2;
+    }
+    body.dark-theme .tilt-card::before {
+      background: radial-gradient(
+        circle at var(--glare-x, 50%) var(--glare-y, 50%),
+        rgba(110, 231, 218, 0.14),
+        transparent 62%
+      );
+    }
+    body.motion-paused .tilt-card {
+      transform: none !important;
+    }
+    body.motion-paused .tilt-card::before {
+      display: none;
+    }
+
+    /* 3D Molecular Viewer & Hero Helix Widget Styles */
+    .viewer-3d-shell {
+      position: relative;
+      width: 100%;
+      height: 360px;
+      border-radius: 18px;
+      overflow: hidden;
+      background: radial-gradient(circle at 30% 25%, #163d47 0%, #0b2229 65%, #07161b 100%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: inset 0 0 36px rgba(8, 127, 140, 0.28);
+      cursor: grab;
+      touch-action: none;
+    }
+    .viewer-3d-shell:active {
+      cursor: grabbing;
+    }
+    .viewer-3d-shell canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+    }
+    .viewer-hud-top {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 3;
+    }
+    .viewer-hud-top > * {
+      pointer-events: auto;
+    }
+    .viewer-badge {
+      background: rgba(11, 34, 41, 0.78);
+      color: #a7f3d0;
+      border: 1px solid rgba(167, 243, 208, 0.25);
+      backdrop-filter: blur(8px);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font: 600 10px var(--mono);
+      letter-spacing: 0.05em;
+    }
+    .viewer-hud-bottom {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 3;
+    }
+    .viewer-hud-bottom > * {
+      pointer-events: auto;
+    }
+    .viewer-controls {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .viewer-btn {
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(16, 45, 53, 0.82);
+      color: #e6f7f5;
+      border-radius: 999px;
+      padding: 6px 11px;
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: all 0.2s ease;
+    }
+    .viewer-btn:hover, .viewer-btn.active {
+      background: #147d83;
+      border-color: #5eead4;
+      color: #fff;
+    }
+    .telemetry-readout {
+      font: 500 10px var(--mono);
+      color: #99f6e4;
+      background: rgba(7, 22, 27, 0.76);
+      border: 1px solid rgba(94, 234, 212, 0.2);
+      padding: 4px 10px;
+      border-radius: 999px;
+      backdrop-filter: blur(6px);
+    }
+
+    /* Dashboard Live 3D Helix Card */
+    .dash-3d-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(260px, 0.85fr);
+      gap: 16px;
+      margin-bottom: 14px;
+      align-items: stretch;
+    }
+    .dash-3d-grid .card {
+      margin-bottom: 0;
+    }
+    .hero-helix-box {
+      position: relative;
+      height: 220px;
+      border-radius: 16px;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, #184752 0%, #0d272e 75%, #08181d 100%);
+      border: 1px solid rgba(20, 125, 131, 0.35);
+      cursor: grab;
+      touch-action: none;
+    }
+    .hero-helix-box:active { cursor: grabbing; }
+    .hero-helix-box canvas { width: 100% !important; height: 100% !important; display: block; }
+    .hero-helix-caption {
+      position: absolute;
+      bottom: 8px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font: 500 9px var(--mono);
+      color: #ccfbf1;
+      background: rgba(8, 24, 29, 0.72);
+      padding: 4px 9px;
+      border-radius: 999px;
+      pointer-events: none;
+    }
 
     .welcome-dialog { grid-template-columns: minmax(0, .84fr) minmax(0, 1.16fr); width: min(920px, calc(100% - 32px)); max-width: none; max-height: min(90vh, 780px); overflow-y: auto; border: 1px solid rgba(19,42,36,.1); border-radius: 20px; padding: 0; color: var(--ink); background: white; box-shadow: 0 24px 80px rgba(19,42,36,.2); }
     .welcome-dialog:not([open]) { display: none; }
@@ -156,7 +381,7 @@
     .paper-item h3 { margin: 0 0 6px; color: #203532; font: 500 18px/1.26 var(--serif); }
     .paper-abstract { margin: 0; color: #52615f; font-size: 12px; line-height: 1.55; }
     .paper-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
-    .paper-actions a, .paper-actions button { min-height: 29px; display: inline-flex; align-items: center; gap: 5px; border-radius: 4px; padding: 5px 8px; font-size: 10px; font-weight: 750; text-decoration: none; cursor: pointer; }
+    .paper-actions a, .paper-actions button { min-height: 38px; display: inline-flex; align-items: center; gap: 5px; border-radius: 4px; padding: 5px 8px; font-size: 10px; font-weight: 750; text-decoration: none; cursor: pointer; }
     .read-link { border: 1px solid var(--teal); color: white; background: var(--teal); }
     .read-link:hover { background: var(--teal-dark); }
     .cite-paper-btn { border: 1px solid #bae6fd; color: var(--blue); background: var(--blue-soft); }
@@ -263,13 +488,14 @@
     .purity-protein { color: #805313; background: #fff0c8; }
     .purity-rna { color: #155e89; background: #dceffa; }
 
-    footer { border-top: 1px solid var(--line); padding: 14px 0 22px; color: var(--muted); font-size: 10px; }
+    footer { border-top: 1px solid var(--line); padding: 14px 0 22px; color: var(--muted); font-size: 10px; position: relative; z-index: 1; }
     .footer-inner { display: flex; justify-content: space-between; gap: 12px; }
     .footer-inner a { color: var(--teal-dark); }
 
     @media (max-width: 850px) {
       .research-grid { grid-template-columns: 1fr; }
       .protocol-grid { grid-template-columns: 1fr; }
+      .dash-3d-grid { grid-template-columns: 1fr; }
       .research-aside { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
       .research-aside .card { margin: 0; }
     }
@@ -358,7 +584,7 @@
     .gazette-stories { display: grid; gap: 12px; }
     .gazette-lead { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(220px, .65fr); gap: 22px; border: 1px solid rgba(19,42,36,.08); border-radius: 18px; padding: 24px; background: white; box-shadow: var(--shadow); }
     .gazette-kicker { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 9px; color: var(--muted); font: 500 9px var(--mono); }
-    .gazette-breakthrough { border-radius: 999px; padding: 4px 8px; color: #8D503D; background: #F7ECE7; font: 600 9px var(--mono); letter-spacing: .04em; }
+    .gazette-breakthrough { border-radius: 999px; padding: 4px 8px; color: #8D503D; background: #F7ECE7; font-weight: 600; font-size: 9px; font-family: var(--mono); letter-spacing: .04em; }
     .gazette-lead h3 { margin: 0 0 9px; color: var(--ink); font: 500 30px/1.14 var(--serif); }
     .gazette-lead-summary { margin: 0; color: #53645D; font-size: 12px; line-height: 1.65; }
     .gazette-takeaway { align-self: stretch; border-left: 3px solid var(--terracotta); border-radius: 0 12px 12px 0; padding: 14px 15px; color: #43544C; background: var(--surface-soft); font-size: 11px; }
@@ -397,9 +623,276 @@
       .nav-inner { border-radius: 22px; padding: 10px; }
       .hero-card { padding: 25px 20px; border-radius: 20px; }
     }
+
+    /* BioSpark visual refresh: ocean-lab palette, soft depth and scientific imagery */
+    :root {
+      color-scheme: light;
+      --bg: #edf4f3;
+      --surface: #ffffff;
+      --surface-soft: #e2f1ef;
+      --ink: #102d35;
+      --muted: #5d7479;
+      --line: rgba(16,45,53,.13);
+      --teal: #087f8c;
+      --teal-dark: #103b45;
+      --teal-soft: #e2f1ef;
+      --blue: #426b9a;
+      --blue-soft: #e9f0fa;
+      --terracotta: #ed795b;
+      --amber: #98631c;
+      --amber-soft: #fff3d8;
+      --red: #b94d43;
+      --shadow: 0 18px 46px -18px rgba(16,45,53,.18);
+    }
+    body {
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(ellipse at 8% 8%, rgba(105,190,180,.18), transparent 34%),
+        radial-gradient(ellipse at 92% 24%, rgba(90,135,190,.12), transparent 30%),
+        linear-gradient(145deg, #f4f8f7 0%, #eaf3f2 48%, #f5f7f7 100%);
+      background-attachment: fixed;
+    }
+    .navbar { background: linear-gradient(rgba(237,244,243,.92), rgba(237,244,243,.18)); }
+    .nav-inner {
+      border-color: rgba(255,255,255,.9);
+      background: rgba(255,255,255,.88);
+      box-shadow: 0 12px 34px rgba(16,45,53,.09);
+    }
+    .tab-btn { color: #526b70; }
+    .tab-btn.active {
+      color: #fff;
+      border-color: transparent;
+      background: linear-gradient(135deg, #087f8c, #14576b);
+      box-shadow: 0 6px 16px rgba(8,127,140,.2);
+    }
+    .tab-btn:hover { background: #e2f1ef; }
+    .hero-card {
+      min-height: 340px;
+      padding: 44px;
+      border: 1px solid rgba(255,255,255,.9);
+      border-radius: 28px;
+      background:
+        radial-gradient(ellipse at 80% 10%, rgba(113,204,193,.24), transparent 36%),
+        linear-gradient(112deg, #fff 0%, #f5fbfa 58%, #e6f3f2 100%);
+      box-shadow: 0 24px 60px -26px rgba(16,45,53,.22);
+    }
+    .hero-card h2 { max-width: 620px; color: #102f38; }
+    .hero-card p { color: #526c72; }
+    .hero-card .eyebrow { color: #087f8c; }
+    .hero-visual {
+      position: absolute;
+      z-index: 0;
+      top: 28px;
+      right: 28px;
+      width: min(34%, 370px);
+      height: calc(100% - 56px);
+      overflow: hidden;
+      border: 7px solid rgba(255,255,255,.7);
+      border-radius: 24px;
+      box-shadow: 0 18px 44px rgba(16,45,53,.18);
+      transform: rotate(1.5deg);
+    }
+    .hero-visual img { width: 100%; height: 100%; display: block; object-fit: cover; }
+    .hero-visual::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(9,48,57,.02), rgba(9,48,57,.28));
+    }
+    .search-box { border-color: rgba(8,127,140,.2); box-shadow: 0 12px 28px rgba(16,45,53,.08); }
+    .primary-btn, .calc-btn, .copy-btn, .welcome-start {
+      background: linear-gradient(135deg, #087f8c, #14576b);
+      box-shadow: 0 7px 16px rgba(8,127,140,.16);
+    }
+    .primary-btn:hover, .calc-btn:hover, .copy-btn:hover, .welcome-start:hover {
+      background: linear-gradient(135deg, #066d78, #103f50);
+    }
+    .pill-btn { border-color: rgba(8,127,140,.18); background: rgba(255,255,255,.9); }
+    .pill-btn:hover { border-color: rgba(8,127,140,.42); background: #e2f1ef; }
+    .card, .gazette-lead {
+      border-color: rgba(255,255,255,.9);
+      border-radius: 22px;
+      box-shadow: 0 14px 38px -18px rgba(16,45,53,.2);
+    }
+    .reading-item, .breakdown-card, .viva-item, .cite-block, .paper-item {
+      border-radius: 15px;
+      background: #fbfdfd;
+    }
+    .reading-filter.active, .gazette-filter.active { background: #087f8c; border-color: #087f8c; }
+    .gazette { border-color: rgba(8,127,140,.3); }
+    .gazette-lead { background: linear-gradient(135deg, #fff, #f0f8f7); }
+    .gazette-takeaway { background: #e2f1ef; border-left-color: #ed795b; }
+    .drop-zone { border-color: #86bcb7; background: #edf8f6; }
+    .drop-zone:hover, .drop-zone.dragover { border-color: #ed795b; background: #fff1ec; }
+    .result-box { border-color: rgba(8,127,140,.18); background: #e8f4f2; }
+    .welcome-header {
+      background:
+        linear-gradient(145deg, rgba(11,61,70,.92), rgba(8,127,140,.78)),
+        url("https://images.unsplash.com/photo-1532187863486-abf9dbad1b69?auto=format&fit=crop&w=1200&q=85") center/cover;
+    }
+    .welcome-header h2, .welcome-header .welcome-profile { color: #fff; }
+    .welcome-header .welcome-creator { color: rgba(255,255,255,.82); }
+    .welcome-badge { color: #e5fbf7; border-color: rgba(255,255,255,.35); background: rgba(255,255,255,.13); }
+    .welcome-use-card { border-radius: 14px; }
+    .brand-mark { background: linear-gradient(145deg, #087f8c, #103b45); }
+    .paper-item h3, .reading-item h3 { color: #153b45; }
+    .section-intro .eyebrow, .reading-heading .eyebrow { color: #087f8c; }
+    footer { border-color: rgba(8,127,140,.16); }
+    @media (max-width: 850px) {
+      .hero-visual { right: 22px; width: 30%; opacity: .82; }
+      .hero-card h2, .hero-card p, .search-box, .quick-pills { max-width: 66%; }
+    }
+    @media (max-width: 660px) {
+      .hero-card { min-height: 0; padding: 26px 20px; }
+      .hero-visual { position: relative; top: auto; right: auto; width: 100%; height: 150px; margin: 0 0 20px; transform: none; }
+      .hero-card h2, .hero-card p, .search-box, .quick-pills { max-width: none; }
+    }
+
+    .study-card { max-width: 820px; }
+    .quiz-track,.planner-progress { height: 8px; overflow: hidden; border-radius: 99px; background: #e4eeec; }
+    .quiz-track span,.planner-progress span { display:block; width:0; height:100%; border-radius:inherit; background:linear-gradient(90deg,#087f8c,#64b9a8); transition:width .25s ease; }
+    .quiz-question { margin:20px 0 14px; font:500 23px/1.3 var(--serif); }
+    .quiz-options { display:grid; gap:9px; }
+    .quiz-option { width:100%; border:1px solid var(--line); border-radius:12px; padding:13px 15px; background:var(--surface-soft); text-align:left; cursor:pointer; }
+    .quiz-option:hover:not(:disabled) { border-color:var(--teal); }
+    .quiz-option.correct { border-color:#25845e; background:#e5f6ed; }
+    .quiz-option.wrong { border-color:#c45a4a; background:#fff0ed; }
+    .quiz-option:disabled { cursor:default; opacity:1; }
+    .quiz-feedback { min-height:25px; color:var(--muted); font-size:12px; }
+    .quiz-actions { display:flex; gap:9px; flex-wrap:wrap; }
+    .quiz-score { margin-top:15px; padding:18px; border-radius:14px; background:var(--surface-soft); font:500 22px var(--serif); }
+    .planner-form { display:grid; grid-template-columns:minmax(0,1fr) 180px auto; gap:12px; align-items:end; }
+    .planner-list { display:grid; gap:8px; margin-top:16px; }
+    .planner-item { display:flex; align-items:center; gap:10px; padding:12px; border:1px solid var(--line); border-radius:12px; }
+    .planner-item label { flex:1; min-width:0; font-size:12px; }
+    .planner-item.done label { text-decoration:line-through; color:var(--muted); }
+    .planner-item small { display:block; color:var(--muted); }
+    .planner-delete { border:0; border-radius:8px; padding:7px 9px; color:#9b4035; background:#fff0ed; cursor:pointer; }
+    .glossary-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; }
+    .glossary-entry { border:1px solid var(--line); border-radius:12px; padding:14px; background:var(--surface-soft); }
+    .glossary-entry h3 { margin:0 0 5px; font:600 16px var(--serif); text-transform:capitalize; }
+    .glossary-entry p { margin:0; color:var(--muted); font-size:12px; }
+    body.dark-theme { --bg:#0c1b20; --surface:#142a31; --surface-soft:#1b3840; --ink:#e8f4f2; --muted:#a9bfbe; --line:rgba(210,235,231,.15); --teal:#58b9ad; --teal-dark:#d7f1ec; --blue:#83c5df; color:var(--ink); background-image:radial-gradient(ellipse at 10% 8%,rgba(18,119,126,.2),transparent 36%),linear-gradient(145deg,#0c1b20,#122b33); }
+    body.dark-theme .nav-inner,body.dark-theme .card,body.dark-theme .welcome-dialog { background:#142a31; color:var(--ink); border-color:var(--line); }
+    body.dark-theme .brand,body.dark-theme .brand h1,body.dark-theme .hero-card h2,body.dark-theme .section-intro h2,body.dark-theme .card-header h2,body.dark-theme .card-header h3,body.dark-theme .quiz-question { color:var(--ink); }
+    body.dark-theme .hero-card { background:linear-gradient(120deg,#18343b,#1b4148); }
+    body.dark-theme .hero-card p,body.dark-theme .section-intro p,body.dark-theme .muted { color:var(--muted); }
+    body.dark-theme .reading-item,body.dark-theme .paper-item,body.dark-theme .glossary-entry,body.dark-theme .quiz-option,body.dark-theme .planner-item,body.dark-theme .network-card,body.dark-theme .saved-note,body.dark-theme .saved-bookmark,body.dark-theme .launch-tile { background:#1b3840; color:var(--ink); border-color: var(--line); }
+    body.dark-theme .tab-btn { color:#c1d7d5; }
+    body.dark-theme .tab-btn.active { color:white; }
+    body.dark-theme input,body.dark-theme select,body.dark-theme textarea { color:var(--ink); background:#1b3840; border-color:var(--line); }
+    body.dark-theme .welcome-header { background:linear-gradient(155deg,#1b4148,#18343b); }
+    body.dark-theme .welcome-content h3,body.dark-theme .welcome-use-card h4 { color:var(--ink); }
+    body.dark-theme .welcome-use-card { background:#1b3840; border-color:var(--line); }
+    body.dark-theme .motion-pill { background: #1b3840; color: #5eead4; border-color: rgba(94, 234, 212, 0.35); }
+    @media(max-width:700px) { .planner-form { grid-template-columns:1fr; } }
+
+    /* Professional visual system */
+    :root {
+      --bg:#f3f6fa; --surface:#ffffff; --surface-soft:#edf3f7;
+      --ink:#172b43; --muted:#64758a; --line:rgba(23,43,67,.12);
+      --teal:#147d83; --teal-dark:#123b50; --teal-soft:#e5f2f2;
+      --blue:#397baf; --blue-soft:#eaf2fa; --terracotta:#c77b5b;
+      --radius:18px; --shadow:0 14px 36px -14px rgba(24,48,74,.18);
+    }
+    body { background-image:radial-gradient(ellipse at 88% 0%,rgba(20,125,131,.07),transparent 34%),linear-gradient(180deg,#f7f9fc,#f1f5f9); }
+    .nav-inner { border-color:rgba(255,255,255,.9); box-shadow:0 10px 30px rgba(25,49,75,.09); }
+    .tab-btn { font-size:11px; }
+    .tab-btn.active { color:#fff; border-color:#147d83; background:#147d83; box-shadow:0 5px 14px rgba(20,125,131,.2); }
+    .hero-card { border-color:rgba(20,65,85,.09); background:radial-gradient(ellipse at 84% 20%,rgba(197,226,226,.8),transparent 42%),linear-gradient(120deg,#fff 0%,#f1f7f8 100%); }
+    .card { border-color:rgba(23,43,67,.08); }
+    .primary-btn { background:#147d83; }
+    .primary-btn:hover { background:#105f69; }
+    .section-intro .eyebrow,.reading-heading .eyebrow { color:#147d83; }
+    .focus-layout { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(280px,.85fr); gap:16px; align-items:stretch; }
+    .focus-card { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:490px; }
+    .focus-mode-row { display:flex; justify-content:center; flex-wrap:wrap; gap:7px; width:100%; }
+    .focus-mode { border:1px solid var(--line); border-radius:999px; padding:9px 13px; color:var(--muted); background:var(--surface-soft); cursor:pointer; font-size:11px; font-weight:750; }
+    .focus-mode.active { color:#fff; border-color:#147d83; background:#147d83; }
+    .focus-clock-wrap { position:relative; width:min(290px,75vw); aspect-ratio:1; display:grid; place-items:center; margin:22px auto 15px; }
+    .focus-ring { position:absolute; inset:0; width:100%; height:100%; transform:rotate(-90deg); }
+    .focus-ring-track,.focus-ring-progress { fill:none; stroke-width:7; }
+    .focus-ring-track { stroke:#e5edf1; }
+    .focus-ring-progress { stroke:#147d83; stroke-linecap:round; stroke-dasharray:666.0; stroke-dashoffset:0; transition:stroke-dashoffset .4s linear; }
+    .focus-clock-content { display:flex; flex-direction:column; align-items:center; text-align:center; }
+    .focus-clock-content span { color:var(--teal); font-size:10px; font-weight:850; letter-spacing:.15em; }
+    .focus-clock-content strong { color:var(--ink); font:600 clamp(48px,8vw,68px)/1.1 var(--mono); font-variant-numeric:tabular-nums; letter-spacing:-.06em; }
+    .focus-clock-content small { margin-top:8px; color:var(--muted); font-size:10px; }
+    .focus-controls { display:flex; justify-content:center; gap:9px; }
+    .focus-controls .primary-btn { min-width:135px; }
+    .focus-hint { max-width:440px; margin:16px auto 0; color:var(--muted); font-size:11px; line-height:1.6; text-align:center; }
+    .focus-side { display:flex; flex-direction:column; }
+    .focus-task-label { margin:2px 0 7px; color:var(--ink); font-size:11px; font-weight:750; }
+    #focus-task { width:100%; border:1px solid var(--line); border-radius:10px; padding:12px; color:var(--ink); background:var(--surface-soft); }
+    .focus-tip { display:flex; gap:12px; align-items:flex-start; margin-top:20px; }
+    .focus-tip > span { flex:0 0 30px; display:grid; place-items:center; width:30px; height:30px; border-radius:9px; color:#147d83; background:#e5f2f2; font:600 11px var(--mono); }
+    .focus-tip strong { color:var(--ink); font-size:12px; }
+    .focus-tip p { margin:3px 0 0; color:var(--muted); font-size:11px; }
+    body.dark-theme .focus-clock-content strong,body.dark-theme .focus-tip strong,body.dark-theme .focus-task-label { color:var(--ink); }
+    body.dark-theme .focus-mode { background:#1b3840; color:var(--muted); border-color:var(--line); }
+    body.dark-theme .focus-mode.active { background:#147d83; color:#fff; }
+    body.dark-theme #focus-task { color:var(--ink); background:#1b3840; }
+    body.dark-theme .focus-ring-track { stroke:#29464d; }
+    @media(max-width:760px) { .focus-layout { grid-template-columns:1fr; } .focus-card { min-height:420px; } }
+
+    /* Student workspace additions */
+    .dash-welcome{display:grid;grid-template-columns:1.1fr .9fr;gap:24px;align-items:center;background:linear-gradient(120deg,#fff,#e8f5f3)}
+    .dash-welcome h2{font:500 30px/1.15 var(--serif);margin:8px 0}
+    .dash-profile{display:grid;gap:6px}.dash-profile label,.flashcard-controls label{font-size:11px;font-weight:800;color:var(--teal-dark)}
+    .dash-profile input,.bookmark-form input{width:100%;min-width:0;border:1px solid var(--line);border-radius:10px;padding:11px;background:#fff;color:#102d35}
+    .dash-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+    .stat-card{margin:0;padding:19px}.stat-card span,.stat-card small{display:block;color:var(--muted);font-size:11px}.stat-card strong{display:block;font:600 30px var(--serif);color:var(--teal-dark)}
+    .quick-launch{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.launch-tile{min-height:86px;border:1px solid var(--line);border-radius:14px;background:#f1f8f6;color:var(--teal-dark);font-weight:800;cursor:pointer;padding:14px}.launch-tile:hover{border-color:var(--teal);background:#e2f1ef}
+    .flashcard-controls{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:13px}.flashcard-controls select{padding:9px;border:1px solid var(--line);border-radius:9px;background:white;color:var(--ink)}
+    .flashcard{width:100%;min-height:210px;border:1px solid #b8d8d2;border-radius:20px;background:linear-gradient(145deg,#f5fbfa,#e4f3f0);color:#103b45;padding:28px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;cursor:pointer}
+    .flashcard strong{font:500 clamp(20px,3vw,30px)/1.3 var(--serif)}.flashcard-hint{font:600 10px var(--mono);letter-spacing:.12em;color:#087f8c}.flashcard-back{font-size:15px;line-height:1.6;color:#35565b}
+    .flashcard.shake-anim { animation: cardShake 0.45s cubic-bezier(.36,.07,.19,.97) both; }
+    @keyframes cardShake {
+      10%, 90% { transform: translate3d(-2px, 0, 0) rotate(-1deg); }
+      20%, 80% { transform: translate3d(4px, 0, 0) rotate(1.5deg); }
+      30%, 50%, 70% { transform: translate3d(-6px, 0, 0) rotate(-2deg); }
+      40%, 60% { transform: translate3d(6px, 0, 0) rotate(2deg); }
+    }
+    .diagram-layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(230px,.8fr);gap:20px;align-items:center}
+    .diagram-stage{min-height:320px;display:grid;place-items:center;border-radius:18px;background:radial-gradient(circle,#f4fbfa,#e4f1ef);padding:15px;overflow:hidden}
+    .diagram-stage svg{width:min(100%,520px);height:auto;max-height:370px}.diagram-stage [data-part]{cursor:pointer;transition:opacity .15s,filter .15s}.diagram-stage [data-part]:hover{filter:drop-shadow(0 0 5px #087f8c)}
+    .diagram-info h3{font:500 25px var(--serif);margin:7px 0}.diagram-info p{font-size:13px;color:var(--muted)}.diagram-parts{display:flex;flex-wrap:wrap;gap:7px;margin-top:15px}.diagram-parts button{border:1px solid var(--line);border-radius:99px;background:#fff;padding:7px 10px;font-size:10px;cursor:pointer}.diagram-parts button.active{background:var(--teal);color:white}
+    .research-lab-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.research-lab-grid .card{margin:0}.saved-note,.saved-bookmark{border:1px solid var(--line);border-radius:12px;padding:13px;background:#fbfdfd;margin-bottom:8px}.saved-note h3,.saved-bookmark strong{margin:0;color:var(--teal-dark);font-size:13px}.saved-note p{font-size:12px;color:#526c72;white-space:pre-wrap}.saved-note small{color:var(--muted)}.saved-note button,.saved-bookmark button{border:0;background:transparent;color:#a04437;cursor:pointer;font-size:11px;font-weight:800}
+    .bookmark-form{display:grid;grid-template-columns:1fr 1.2fr auto;gap:8px;margin-bottom:13px}
+    .network-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.network-card{display:flex;flex-direction:column;gap:7px;min-height:130px;padding:18px;border:1px solid var(--line);border-radius:16px;background:white;text-decoration:none;box-shadow:var(--shadow)}.network-card strong{font:500 20px var(--serif);color:var(--teal-dark)}.network-card span{font-size:11px;color:var(--muted)}.network-card small{margin-top:auto;color:var(--teal);font-weight:800}
+    @media(max-width:850px){.dash-stats{grid-template-columns:repeat(2,1fr)}.quick-launch,.network-grid{grid-template-columns:repeat(2,1fr)}}
+    @media(max-width:660px){.dash-welcome,.research-lab-grid{grid-template-columns:1fr}.dash-welcome{padding:20px}.dash-stats{gap:8px}.stat-card{padding:14px}.stat-card strong{font-size:25px}.quick-launch,.network-grid{grid-template-columns:1fr 1fr}.launch-tile{min-height:74px;padding:10px;font-size:11px}.bookmark-form{grid-template-columns:1fr}.flashcard{min-height:190px;padding:20px}.flashcard-controls{gap:7px}.flashcard-controls button{flex:1}}
+    @media(max-width:660px){.corner-tabs{scroll-snap-type:x proximity}.tab-btn{scroll-snap-align:start}.nav-inner{position:relative}.corner-tabs{padding:2px 1px 7px}.card{padding:19px}.section-intro h2{font-size:28px}}
+
+    /* Make the added student tools obvious and easy to reach. */
+    .corner-tabs { flex-wrap: wrap; }
+    .corner-tabs .tab-btn[data-section="dashboard"],
+    .corner-tabs .tab-btn[data-section="flashcards"],
+    .corner-tabs .tab-btn[data-section="research-lab"],
+    .corner-tabs .tab-btn[data-section="network"] {
+      color: #0d666c;
+      background: #e8f5f3;
+      border-color: #b8ded9;
+      font-weight: 800;
+    }
+    .corner-tabs .tab-btn.active {
+      color: #fff !important;
+      background: #147d83 !important;
+      border-color: #147d83 !important;
+    }
+    @media (max-width: 660px) {
+      .corner-tabs { flex-wrap: nowrap; }
+    }
+
+    .pdf-flashcard-upload{margin-top:14px;padding:14px;border:1px dashed var(--line);border-radius:12px;background:var(--surface-soft, #f7fbfa)}
+    .pdf-flashcard-upload input{display:block;width:100%;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--surface, #fff);color:var(--ink)}
+    .pdf-flashcard-upload small{display:block;margin-top:7px;line-height:1.5}
   </style>
 </head>
 <body>
+  <!-- Ambient 3D Floating Molecular Particle Backdrop -->
+  <canvas id="bg-molecular-canvas" aria-hidden="true"></canvas>
+
   <header class="navbar">
     <div class="shell nav-inner">
       <a class="brand" href="#research" aria-label="BioSpark AI research hub">
@@ -411,11 +904,26 @@
         <span><h1>BioSpark AI</h1><p>First-year biotech research &amp; lab hub</p></span>
       </a>
       <nav class="corner-tabs" aria-label="Hub sections">
-        <button class="tab-btn active" type="button" data-section="research" aria-current="page"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5c2.8-1.2 5.5-.8 8 1.2v13c-2.5-2-5.2-2.4-8-1.2zM20 5.5c-2.8-1.2-5.5-.8-8 1.2v13c2.5-2 5.2-2.4 8-1.2z"/><path d="M7 9h2M7 12h2m6-3h2m-2 3h2"/></svg><span>Research desk</span></button>
+        <button class="tab-btn active" type="button" data-section="dashboard" aria-current="page">✦ Student dashboard</button>
+        <button class="tab-btn" type="button" data-section="flashcards">▤ AI flashcards</button>
+        <button class="tab-btn" type="button" data-section="research-lab">⌁ Research lab</button>
+        <button class="tab-btn" type="button" data-section="network">↗ Lab network</button>
+        <button class="tab-btn" type="button" data-section="research"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5c2.8-1.2 5.5-.8 8 1.2v13c-2.5-2-5.2-2.4-8-1.2zM20 5.5c-2.8-1.2-5.5-.8-8 1.2v13c2.5-2 5.2-2.4 8-1.2z"/><path d="M7 9h2M7 12h2m6-3h2m-2 3h2"/></svg><span>Research desk</span></button>
         <button class="tab-btn" type="button" data-section="gazette"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h14v16H5zM8 8h8M8 11h8M8 14h4"/><path d="M15 14h1.5v2H15z"/></svg><span>Biotech News</span></button>
         <button class="tab-btn" type="button" data-section="lab"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6m-5 0v6l-5.4 9.1A1.9 1.9 0 0 0 6.2 21h11.6a1.9 1.9 0 0 0 1.6-2.9L14 9V3"/><path d="M8 15h8"/></svg><span>Lab tools</span></button>
         <button class="tab-btn" type="button" data-section="citations"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5h12v16l-6-3.5-6 3.5z"/><path d="M9 8h6m-6 3h6"/></svg><span>Citations</span></button>
         <button class="tab-btn" type="button" data-section="molecules"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7c4-4 10-4 14 0M5 17c4 4 10 4 14 0M7 5c0 6 10 8 10 14M17 5c0 6-10 8-10 14"/><path d="M8 8h8m-8 8h8"/></svg><span>Virtual dry lab</span></button>
+        <button class="tab-btn" type="button" data-section="academy"><span>Quiz zone</span></button>
+        <button class="tab-btn" type="button" data-section="planner"><span>Study planner</span></button>
+        <button class="tab-btn" type="button" data-section="focus"><span>Focus timer</span></button>
+        <button class="tab-btn" type="button" data-section="glossary"><span>Glossary</span></button>
+        <button class="tab-btn" type="button" data-section="virtual-lab"><span>Virtual lab</span></button>
+        <!-- Motion Sensors & 3D Engine Status Pill -->
+        <button class="motion-pill" id="motion-sensor-btn" type="button" title="Toggle 3D & Motion Sensors or enable mobile Gyroscope">
+          <span class="motion-dot" aria-hidden="true"></span>
+          <span id="motion-sensor-label">3D &amp; Motion: Active</span>
+        </button>
+        <button class="tab-btn" id="theme-toggle" type="button" aria-pressed="false" title="Switch color theme">🌙 Dark mode</button>
         <button class="tab-btn" id="about-creator" type="button"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg><span>About Creator</span></button>
       </nav>
     </div>
@@ -444,8 +952,8 @@
         </article>
         <article class="welcome-use-card">
           <span class="welcome-use-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M8 10.5h5m-2.5-2.5v5"/></svg></span>
-          <h4>Guided Literature &amp; Virtual Dry Lab</h4>
-          <p>Search peer-reviewed Europe PMC papers, browse a first-year reading list, and practice protocols safely before entering the lab.</p>
+          <h4>Guided Literature &amp; 3D Dry Lab</h4>
+          <p>Search peer-reviewed Europe PMC papers, inspect 3D molecular structures with gyroscope/pointer tilt, and practice protocols safely.</p>
         </article>
       </div>
       <div class="welcome-actions">
@@ -455,8 +963,12 @@
   </dialog>
 
   <main class="shell">
-    <section class="corner-section active" id="research" aria-labelledby="research-title">
-      <div class="hero-card">
+    <section class="corner-section" id="research" aria-labelledby="research-title">
+      <div class="hero-card tilt-card">
+        <div class="hero-visual" aria-label="Biotechnology laboratory image">
+          <img src="https://images.unsplash.com/photo-1532187863486-abf9dbad1b69?auto=format&fit=crop&w=1100&q=85"
+               alt="Scientist working with laboratory glassware and research equipment" loading="eager">
+        </div>
         <div class="eyebrow">Biotechnology &amp; Bioinformatics</div>
         <h2 id="research-title">Good science starts with a question.</h2>
         <p>Search indexed research, browse a first-year reading list, and get oriented with a concise biology briefing.</p>
@@ -641,7 +1153,31 @@
     </section>
 
     <section class="corner-section" id="molecules" aria-labelledby="molecules-title">
-      <div class="section-intro"><div class="eyebrow">Bench-side calculations</div><h2 id="molecules-title">Virtual dry lab</h2><p>Scale common buffer recipes and check absorbance purity or centrifuge settings. Confirm recipes and instrument-specific conditions against your lab protocol.</p></div>
+      <div class="section-intro"><div class="eyebrow">3D Structural &amp; Bench-side Dry Lab</div><h2 id="molecules-title">Virtual dry lab</h2><p>Inspect interactive 3D biomolecules with drag-orbit, zoom, and device motion sensors, or scale common buffer recipes and purity checks.</p></div>
+
+      <!-- Interactive 3D Molecular Explorer Card -->
+      <article class="card tilt-card" style="margin-bottom: 18px;">
+        <div class="card-header">
+          <div><small>Three.js Interactive 3D Visualizer</small><h2>3D Biomolecular Structure Explorer</h2></div>
+          <span class="muted" id="mol-3d-desc">B-DNA Double Helix · Antiparallel sugar-phosphate backbones &amp; A-T/G-C base pairs</span>
+        </div>
+        <div class="viewer-3d-shell" id="mol-viewer-3d" role="region" aria-label="Interactive 3D Molecular Viewer">
+          <div class="viewer-hud-top">
+            <div class="viewer-controls" id="mol-model-buttons">
+              <button class="viewer-btn active" type="button" data-model="dna">DNA Double Helix</button>
+              <button class="viewer-btn" type="button" data-model="phage">Bacteriophage T4</button>
+              <button class="viewer-btn" type="button" data-model="crispr">CRISPR-Cas9 Complex</button>
+              <button class="viewer-btn" type="button" data-model="atp">ATP Nucleotide</button>
+            </div>
+            <button class="viewer-btn active" id="mol-autorotate-btn" type="button">⟳ Auto-Rotate: ON</button>
+          </div>
+          <div class="viewer-hud-bottom">
+            <span class="viewer-badge">Drag to Orbit · Scroll/Pinch to Zoom · Tilt Device</span>
+            <span class="telemetry-readout" id="mol-telemetry">Tilt X: 0.0° · Y: 0.0°</span>
+          </div>
+        </div>
+      </article>
+
       <div class="tools-grid">
         <form class="card" id="recipe-form">
           <div class="card-header"><div><small>Buffer &amp; reagent setup</small><h2>Recipe builder</h2></div></div>
@@ -670,6 +1206,150 @@
         </form>
       </div>
     </section>
+
+    <section class="corner-section" id="academy" aria-labelledby="academy-title">
+      <div class="section-intro"><span class="eyebrow">Learn · Recall · Improve</span><h2 id="academy-title">AI-free Quiz Zone</h2><p>Practice foundational biotechnology concepts with instant feedback. Questions are built into this page and do not require an external AI service.</p></div>
+      <div class="card study-card"><div class="card-header"><div><small>Knowledge check</small><h2>Biotechnology mini quiz</h2></div><span class="muted" id="quiz-progress">Question 1 of 6</span></div><div class="quiz-track"><span id="quiz-track-fill"></span></div><h3 id="quiz-question" class="quiz-question"></h3><div id="quiz-options" class="quiz-options"></div><p id="quiz-feedback" class="quiz-feedback" aria-live="polite"></p><div class="quiz-actions"><button class="primary-btn" id="quiz-next" type="button" disabled>Next question →</button><button class="pill-btn" id="quiz-restart" type="button">Restart quiz</button></div><div id="quiz-score" class="quiz-score" hidden></div></div>
+    </section>
+
+    <section class="corner-section" id="focus" aria-labelledby="focus-title">
+      <div class="section-intro"><span class="eyebrow">Deep work · Intentional breaks</span><h2 id="focus-title">Focus studio</h2><p>Use a simple Pomodoro timer to work in focused intervals, then take a restorative break.</p></div>
+      <div class="focus-layout">
+        <article class="card focus-card">
+          <div class="focus-mode-row" role="group" aria-label="Choose focus timer mode">
+            <button class="focus-mode active" type="button" data-focus-mode="pomodoro">Focus · 25 min</button>
+            <button class="focus-mode" type="button" data-focus-mode="short">Short break · 5 min</button>
+            <button class="focus-mode" type="button" data-focus-mode="long">Long break · 15 min</button>
+          </div>
+          <div class="focus-clock-wrap">
+            <svg class="focus-ring" viewBox="0 0 240 240" aria-hidden="true"><circle class="focus-ring-track" cx="120" cy="120" r="106"/><circle class="focus-ring-progress" id="focus-ring-progress" cx="120" cy="120" r="106"/></svg>
+            <div class="focus-clock-content"><span id="focus-state">READY TO FOCUS</span><strong id="focus-clock" role="timer" aria-live="off">25:00</strong><small id="focus-session-count">0 focus sessions completed</small></div>
+          </div>
+          <div class="focus-controls">
+            <button class="primary-btn" id="focus-start" type="button">Start focus</button>
+            <button class="pill-btn" id="focus-reset" type="button">Reset</button>
+          </div>
+          <p class="focus-hint" id="focus-hint" aria-live="polite">Choose a task, silence distractions, and begin when you’re ready.</p>
+        </article>
+        <aside class="card focus-side">
+          <div class="card-header"><div><small>Your focus plan</small><h2>Make this session count</h2></div></div>
+          <label class="focus-task-label" for="focus-task">What are you working on?</label>
+          <input id="focus-task" maxlength="100" placeholder="e.g. Revise cell biology">
+          <div class="focus-tip"><span>01</span><div><strong>Choose one outcome</strong><p>Keep your goal specific and achievable.</p></div></div>
+          <div class="focus-tip"><span>02</span><div><strong>Protect your attention</strong><p>Close unrelated tabs and keep your phone away.</p></div></div>
+          <div class="focus-tip"><span>03</span><div><strong>Take your break</strong><p>Stretch, hydrate, and rest your eyes between sessions.</p></div></div>
+          <p class="focus-hint">Your timer runs in this browser tab. Switching tabs is okay; keep this page open.</p>
+        </aside>
+      </div>
+    </section>
+
+    <section class="corner-section" id="planner" aria-labelledby="planner-title">
+      <div class="section-intro"><span class="eyebrow">Plan · Focus · Track</span><h2 id="planner-title">Your study planner</h2><p>Add revision goals and practical-preparation tasks. Your list is saved in this browser on this device.</p></div>
+      <div class="card"><div class="card-header"><div><small>Personal workspace</small><h2>Study task list</h2></div><span class="muted" id="planner-count">0 tasks</span></div><form id="planner-form" class="planner-form"><div class="form-group"><label for="planner-task">What do you want to study?</label><input id="planner-task" maxlength="120" placeholder="e.g. Revise DNA replication" required></div><div class="form-group"><label for="planner-date">Target date</label><input id="planner-date" type="date"></div><button class="primary-btn" type="submit">＋ Add task</button></form><div class="planner-progress"><span id="planner-progress-fill"></span></div><p class="muted" id="planner-progress-label">No tasks yet — add your first goal.</p><div id="planner-list" class="planner-list"></div></div>
+    </section>
+
+    <section class="corner-section" id="glossary" aria-labelledby="glossary-title">
+      <div class="section-intro"><span class="eyebrow">Understand the language of life science</span><h2 id="glossary-title">Biology glossary</h2><p>Search concise definitions of core biotechnology, molecular biology, and microbiology terms.</p></div>
+      <div class="card"><div class="form-group"><label for="glossary-search">Search a term</label><input id="glossary-search" type="search" placeholder="Try: genome, antigen, transcription…"></div><div class="glossary-grid" id="glossary-results" aria-live="polite"></div></div>
+    </section>
+
+    <section class="corner-section" id="virtual-lab" aria-labelledby="virtual-lab-title">
+      <div class="section-intro"><span class="eyebrow">Conceptual practice · No wet-lab execution</span><h2 id="virtual-lab-title">Virtual dry lab</h2><p>Explore simplified learning simulations and interactive 3D models. These are conceptual demonstrations, not validated protocols or substitutes for instructor-approved laboratory procedures.</p></div>
+      <div class="tools-grid">
+        <article class="card"><div class="card-header"><div><small>Cell biology</small><h2>Microscopy magnification</h2></div></div><div class="form-group"><label for="objective-lens">Objective lens</label><select id="objective-lens"><option value="4">4×</option><option value="10">10×</option><option value="40" selected>40×</option><option value="100">100×</option></select></div><div class="form-group"><label for="eyepiece-lens">Eyepiece lens</label><select id="eyepiece-lens"><option value="10" selected>10×</option><option value="15">15×</option></select></div><div class="result-box" id="microscope-result" aria-live="polite">Total magnification: 400×</div></article>
+        <article class="card"><div class="card-header"><div><small>Molecular biology</small><h2>DNA base pairing</h2></div></div><div class="form-group"><label for="dna-sequence">Enter a DNA sequence (A, T, C, G)</label><input id="dna-sequence" maxlength="60" placeholder="e.g. ATGCCGTA"></div><button class="primary-btn" id="dna-pair-btn" type="button">Find complementary strand</button><div class="result-box" id="dna-pair-result" aria-live="polite" hidden></div><p class="unit-hint">Base-pairing rule: A pairs with T, and C pairs with G.</p></article>
+        <article class="card"><div class="card-header"><div><small>Microbiology</small><h2>Growth curve explorer</h2></div></div><div class="form-group"><label for="growth-phase">Choose a growth phase</label><select id="growth-phase"><option value="lag">Lag phase</option><option value="log">Log / exponential phase</option><option value="stationary">Stationary phase</option><option value="death">Death phase</option></select></div><div class="result-box" id="growth-description" aria-live="polite">Cells adapt to their environment; population size changes little while metabolism is active.</div></article>
+      </div>
+    </section>
+
+    <section class="corner-section active" id="dashboard" aria-labelledby="dashboard-title">
+      <div class="section-intro"><span class="eyebrow">Your learning cockpit</span><h2 id="dashboard-title">Personal student dashboard</h2><p>Set your study identity, interact with the live 3D DNA helix, see your progress, and jump back into your work.</p></div>
+      <div class="dash-3d-grid">
+        <div class="dash-welcome card tilt-card">
+          <div><small class="eyebrow">WELCOME BACK</small><h2 id="dash-greeting">Your next discovery starts here.</h2><p class="muted">A focused workspace for your biotechnology journey.</p></div>
+          <div class="dash-profile"><label for="student-name">Your name</label><input id="student-name" maxlength="40" placeholder="Enter your name"><label for="student-goal">Current learning goal</label><input id="student-goal" maxlength="100" placeholder="e.g. Master cell biology"></div>
+        </div>
+        <div class="card tilt-card">
+          <div class="card-header" style="margin-bottom: 10px; padding-bottom: 8px;">
+            <div><small>3D Molecular Sensor</small><h3 style="font-size: 18px;">Live DNA Double Helix</h3></div>
+            <button class="plain-btn" type="button" data-go="molecules" style="padding: 5px 10px; font-size: 10px;">Full 3D Lab ↗</button>
+          </div>
+          <div class="hero-helix-box" id="dash-helix-viewer" aria-label="Interactive 3D DNA Double Helix">
+            <div class="hero-helix-caption">
+              <span>Drag or Tilt Device</span>
+              <span id="dash-sensor-mode">Pointer Parallax</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="dash-stats">
+        <article class="card stat-card tilt-card"><span>Study tasks completed</span><strong id="dash-tasks">0</strong><small>From your planner</small></article>
+        <article class="card stat-card tilt-card"><span>Flashcards created</span><strong id="dash-cards">0</strong><small>Your local decks</small></article>
+        <article class="card stat-card tilt-card"><span>Bookmarks saved</span><strong id="dash-bookmarks">0</strong><small>Research to revisit</small></article>
+        <article class="card stat-card tilt-card"><span>Research notes</span><strong id="dash-notes">0</strong><small>Ideas in your lab book</small></article>
+      </div>
+      <div class="card"><div class="card-header"><div><small>Quick launch</small><h2>Pick up where you left off</h2></div></div><div class="quick-launch"><button class="launch-tile" data-go="flashcards">✦ Generate flashcards</button><button class="launch-tile" data-go="molecules">🧬 Explore 3D molecules</button><button class="launch-tile" data-go="planner">✓ Update study plan</button><button class="launch-tile" data-go="research-lab">⌁ Open research lab</button></div></div>
+    </section>
+
+    <section class="corner-section" id="flashcards" aria-labelledby="flashcards-title">
+      <div class="section-intro"><span class="eyebrow">Active recall · Spaced practice</span><h2 id="flashcards-title">AI flashcard studio</h2><p>Create a focused deck from a topic or your own notes. Tap the card, or shake/tilt your device to flip and advance cards.</p></div>
+      <div class="card">
+        <div class="form-group"><label for="flashcard-topic">Topic or chapter</label><input id="flashcard-topic" placeholder="e.g. DNA replication, cell organelles, enzymes"></div>
+        <div class="form-group"><label for="flashcard-source">Paste notes (optional)</label><textarea id="flashcard-source" rows="5" placeholder="Paste your lecture notes or textbook points here..."></textarea></div>
+        <div class="form-group pdf-flashcard-upload">
+          <label for="flashcard-pdf">Or upload a PDF to make flashcards</label>
+          <input id="flashcard-pdf" type="file" accept=".pdf,application/pdf" aria-describedby="flashcard-pdf-help">
+          <small id="flashcard-pdf-help" class="muted">Select a text-based PDF (up to 20 MB). Its text will be extracted in your browser and added to the notes box.</small>
+          <p class="muted" id="flashcard-pdf-status" aria-live="polite">No PDF selected.</p>
+        </div>
+        <div class="flashcard-controls"><label for="flashcard-count">Cards</label><select id="flashcard-count"><option>5</option><option selected>10</option><option>15</option><option>20</option></select><button class="primary-btn" id="generate-flashcards" type="button">✦ Generate my deck</button></div>
+        <p class="muted" id="flashcard-status" aria-live="polite">Tip: specific topics and clear notes produce more useful revision prompts.</p>
+      </div>
+      <div class="card" id="flashcard-deck-panel" hidden>
+        <div class="card-header"><div><small id="flashcard-deck-label">YOUR DECK</small><h2 id="flashcard-deck-title">Study cards</h2></div><span class="muted" id="flashcard-position">1 / 10</span></div>
+        <button class="flashcard tilt-card" id="flashcard" type="button" aria-label="Flip flashcard"><span class="flashcard-hint">TAP OR SHAKE DEVICE TO REVEAL</span><strong id="flashcard-front"></strong><span class="flashcard-back" id="flashcard-back" hidden></span></button>
+        <div class="flashcard-controls">
+          <button class="pill-btn" id="flashcard-prev" type="button">← Previous</button>
+          <button class="primary-btn" id="flashcard-flip" type="button">Reveal answer</button>
+          <button class="pill-btn" id="flashcard-next" type="button">Next →</button>
+          <button class="plain-btn" id="flashcard-shuffle" type="button">⇄ Shuffle Deck</button>
+        </div>
+        <div class="flashcard-controls"><button class="plain-btn" id="flashcard-known" type="button">✓ I knew this</button><button class="plain-btn" id="flashcard-review" type="button">↻ Review again</button></div>
+      </div>
+    </section>
+
+    <section class="corner-section" id="research-lab" aria-labelledby="research-lab-title">
+      <div class="section-intro"><span class="eyebrow">Think · Record · Revisit</span><h2 id="research-lab-title">Research lab &amp; bookmarks</h2><p>Keep research questions, observations, paper links and project ideas together in a private browser-based notebook.</p></div>
+      <div class="research-lab-grid">
+        <form class="card" id="lab-note-form"><div class="card-header"><div><small>Field notebook</small><h2>New research note</h2></div></div>
+          <div class="form-group"><label for="lab-note-title">Title</label><input id="lab-note-title" required maxlength="90" placeholder="e.g. CRISPR literature question"></div>
+          <div class="form-group"><label for="lab-note-category">Category</label><select id="lab-note-category"><option>Research question</option><option>Observation</option><option>Experiment idea</option><option>Reading note</option><option>To investigate</option></select></div>
+          <div class="form-group"><label for="lab-note-body">Notes</label><textarea id="lab-note-body" rows="5" required placeholder="Capture your question, key findings, or next steps..."></textarea></div>
+          <button class="primary-btn" type="submit">＋ Save research note</button>
+        </form>
+        <div class="card"><div class="card-header"><div><small>Saved locally</small><h2>Research notebook</h2></div><span class="muted" id="note-count">0 notes</span></div><div id="lab-notes-list" class="saved-list"></div></div>
+      </div>
+      <div class="card"><div class="card-header"><div><small>Reading queue</small><h2>Bookmarks</h2></div><span class="muted" id="bookmark-count">0 saved</span></div>
+        <form id="bookmark-form" class="bookmark-form"><input id="bookmark-title" aria-label="Bookmark title" placeholder="Resource or paper title" required><input id="bookmark-url" type="url" aria-label="Bookmark URL" placeholder="https://..." required><button class="primary-btn" type="submit">＋ Add bookmark</button></form>
+        <div id="bookmark-list" class="saved-list"></div>
+      </div>
+    </section>
+
+    <section class="corner-section" id="network" aria-labelledby="network-title">
+      <div class="section-intro"><span class="eyebrow">Connect to trusted science</span><h2 id="network-title">Digital lab network</h2><p>A launchpad to public research repositories, sequence databases, protocols, learning communities and open scientific tools.</p></div>
+      <div class="network-grid">
+        <a class="network-card tilt-card" href="https://pubmed.ncbi.nlm.nih.gov/" target="_blank" rel="noopener"><strong>PubMed</strong><span>Biomedical literature · NCBI</span><small>Explore articles ↗</small></a>
+        <a class="network-card tilt-card" href="https://europepmc.org/" target="_blank" rel="noopener"><strong>Europe PMC</strong><span>Life-science publications and grants</span><small>Search research ↗</small></a>
+        <a class="network-card tilt-card" href="https://www.ncbi.nlm.nih.gov/nuccore/" target="_blank" rel="noopener"><strong>GenBank</strong><span>Nucleotide sequence archive</span><small>Browse sequences ↗</small></a>
+        <a class="network-card tilt-card" href="https://www.uniprot.org/" target="_blank" rel="noopener"><strong>UniProt</strong><span>Protein sequences and function</span><small>Explore proteins ↗</small></a>
+        <a class="network-card tilt-card" href="https://www.rcsb.org/" target="_blank" rel="noopener"><strong>RCSB PDB</strong><span>3D structures of biological macromolecules</span><small>View structures ↗</small></a>
+        <a class="network-card tilt-card" href="https://www.ebi.ac.uk/" target="_blank" rel="noopener"><strong>EMBL-EBI</strong><span>Open bioinformatics resources</span><small>Browse tools ↗</small></a>
+        <a class="network-card tilt-card" href="https://www.protocols.io/" target="_blank" rel="noopener"><strong>protocols.io</strong><span>Shareable research methods</span><small>Find protocols ↗</small></a>
+        <a class="network-card tilt-card" href="https://www.ncbi.nlm.nih.gov/geo/" target="_blank" rel="noopener"><strong>NCBI GEO</strong><span>Functional genomics datasets</span><small>Explore datasets ↗</small></a>
+      </div>
+      <p class="muted">External resources open in a new tab. Follow each repository's usage terms and verify methods before applying them.</p>
+    </section>
+
   </main>
 
   <footer><div class="shell footer-inner"><span>BioSpark AI · Biotechnology &amp; Bioinformatics Research Hub</span><span>Literature: <a href="https://europepmc.org/" target="_blank" rel="noopener noreferrer">Europe PMC</a></span><span>Built with passion by Ananya Bharati · F.Y. B.Sc. Biotechnology, JSPM University, Wagholi</span></div></footer>
@@ -1124,6 +1804,12 @@ Safety: Use instructor-approved materials, keep ethanol away from flames and hea
       });
       if (id === "citations") renderSavedCitations();
       if (id === "gazette") loadGazette("all");
+      if (id === "molecules" && window.molecularViewer3D) {
+        window.setTimeout(() => window.molecularViewer3D.resize(), 40);
+      }
+      if (id === "dashboard" && window.dashHelixViewer3D) {
+        window.setTimeout(() => window.dashHelixViewer3D.resize(), 40);
+      }
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
@@ -1246,7 +1932,7 @@ Safety: Use instructor-approved materials, keep ethanol away from flames and hea
           <h3>${escapeHtml(plainText(item.title || "Untitled research record"))}</h3>
           <p class="paper-abstract">${highlightJargon(preview)}</p>
           <div class="paper-actions"><a class="read-link" href="${escapeHtml(getPaperUrl(item))}" target="_blank" rel="noopener noreferrer">Read Full Verified Paper ↗</a>
-          <button class="cite-paper-btn" type="button" data-save-index="${index}">＋ Save citation</button><span class="identifier">${escapeHtml(identifier)}</span></div>
+          <button class="cite-paper-btn" type="button" data-save-index="${index}">＋ Save citation</button><button class="plain-btn" type="button" data-bookmark-paper data-title="${escapeHtml(plainText(item.title || "Research paper"))}" data-url="${escapeHtml(getPaperUrl(item))}">☆ Bookmark</button><span class="identifier">${escapeHtml(identifier)}</span></div>
         </article>`;
       }).join("");
     }
@@ -1697,6 +2383,950 @@ Safety: Use instructor-approved materials, keep ethanol away from flames and hea
       if (!welcomeSeen) sessionStorage.setItem("biospark-welcome-seen-v1", "true");
     } catch { }
     if (!welcomeSeen) openWelcomeDialog();
+
+    // BioSpark learning additions: local-only study tools and theme preference.
+    const addedGlossary = {
+      "allele":"One of the alternative forms of a gene at a particular locus.",
+      "amino acid":"An organic molecule that serves as a building block of proteins.",
+      "antibody":"A protein made by B cells that binds a specific antigen.",
+      "cell membrane":"A selectively permeable boundary surrounding a cell.",
+      "chromosome":"A DNA-protein structure that carries genetic information.",
+      "codon":"A three-nucleotide sequence in mRNA that specifies an amino acid or stop signal.",
+      "denaturation":"Loss of a molecule's native structure, often due to heat, chemicals, or pH change.",
+      "enzyme":"A biological catalyst that speeds a reaction without being consumed overall.",
+      "genotype":"The genetic constitution of an organism or cell.",
+      "homeostasis":"Maintenance of relatively stable internal conditions.",
+      "meiosis":"A cell division process that produces haploid cells from a diploid precursor.",
+      "mitosis":"Nuclear division that generally produces two genetically similar daughter nuclei.",
+      "mutation":"A change in the nucleotide sequence of genetic material.",
+      "nucleotide":"A nucleic-acid building block containing a sugar, phosphate, and nitrogenous base.",
+      "phenotype":"Observable characteristics resulting from genotype and environmental influences.",
+      "plasmid":"A usually circular DNA molecule that replicates independently of the chromosome.",
+      "polymerase":"An enzyme that synthesizes a polymer such as DNA or RNA.",
+      "transcription":"Synthesis of RNA using a DNA template.",
+      "translation":"Synthesis of a polypeptide using information carried by mRNA.",
+      "transcriptome":"The set of RNA transcripts present in a cell or sample under defined conditions."
+    };
+    const fullGlossary = { ...glossary, ...addedGlossary };
+    const glossaryResults = document.querySelector('#glossary-results');
+    function renderGlossary(query='') {
+      const q = query.trim().toLowerCase();
+      const matches = Object.entries(fullGlossary).filter(([term, definition]) => !q || term.includes(q) || definition.toLowerCase().includes(q)).sort(([a],[b])=>a.localeCompare(b));
+      glossaryResults.innerHTML = matches.length ? matches.map(([term,definition])=>`<article class="glossary-entry"><h3>${escapeHtml(term)}</h3><p>${escapeHtml(definition)}</p></article>`).join('') : '<p class="muted">No matching term. Try a broader keyword.</p>';
+    }
+    document.querySelector('#glossary-search').addEventListener('input', e=>renderGlossary(e.target.value));
+    renderGlossary();
+
+    const quizItems = [
+      {q:'Which base pairs with adenine in DNA?',o:['Guanine','Thymine','Cytosine','Uracil'],a:1,e:'In DNA, adenine pairs with thymine (A–T). In RNA, adenine pairs with uracil.'},
+      {q:'Which organelle is the main site of ATP production in aerobic eukaryotic cells?',o:['Golgi apparatus','Mitochondrion','Lysosome','Ribosome'],a:1,e:'Mitochondria carry out major stages of aerobic cellular respiration.'},
+      {q:'What is the role of a primer in PCR?',o:['Break DNA strands','Provide a starting point for DNA polymerase','Stain DNA','Join protein subunits'],a:1,e:'Primers provide a free 3′ end from which DNA polymerase can extend.'},
+      {q:'Which molecule carries amino acids to the ribosome during translation?',o:['mRNA','rRNA','tRNA','DNA'],a:2,e:'Transfer RNA carries amino acids and pairs its anticodon with an mRNA codon.'},
+      {q:'What does a spectrophotometer measure?',o:['Light absorbance or transmission','Cell motility','Electrical resistance of DNA','Sample mass'],a:0,e:'A spectrophotometer measures how a sample interacts with light at selected wavelengths.'},
+      {q:'Which stain is the primary stain in a standard Gram stain?',o:['Safranin','Methylene blue','Crystal violet','Iodine'],a:2,e:'Crystal violet is the primary stain; iodine acts as a mordant and safranin is the counterstain.'}
+    ];
+    let quizIndex=0, quizScore=0, quizAnswered=false;
+    const quizQuestion=document.querySelector('#quiz-question'), quizOptions=document.querySelector('#quiz-options'), quizNext=document.querySelector('#quiz-next');
+    function renderQuiz(){
+      const item=quizItems[quizIndex]; quizAnswered=false;
+      document.querySelector('#quiz-progress').textContent=`Question ${quizIndex+1} of ${quizItems.length}`;
+      document.querySelector('#quiz-track-fill').style.width=`${quizIndex/quizItems.length*100}%`;
+      quizQuestion.textContent=item.q; document.querySelector('#quiz-feedback').textContent='Choose one answer to see an explanation.';
+      quizOptions.innerHTML=item.o.map((option,i)=>`<button type="button" class="quiz-option" data-answer="${i}">${String.fromCharCode(65+i)}. ${escapeHtml(option)}</button>`).join('');
+      quizNext.disabled=true; quizNext.textContent=quizIndex===quizItems.length-1?'See my score →':'Next question →';
+      document.querySelector('#quiz-score').hidden=true;
+    }
+    quizOptions.addEventListener('click',e=>{
+      const btn=e.target.closest('[data-answer]'); if(!btn||quizAnswered)return; quizAnswered=true;
+      const selected=Number(btn.dataset.answer), item=quizItems[quizIndex]; if(selected===item.a)quizScore++;
+      [...quizOptions.querySelectorAll('button')].forEach((b,i)=>{b.disabled=true;if(i===item.a)b.classList.add('correct');else if(i===selected)b.classList.add('wrong');});
+      document.querySelector('#quiz-feedback').textContent=(selected===item.a?'Correct! ':'Not quite. ')+item.e; quizNext.disabled=false;
+    });
+    quizNext.addEventListener('click',()=>{if(!quizAnswered)return;if(quizIndex<quizItems.length-1){quizIndex++;renderQuiz();}else{document.querySelector('#quiz-score').hidden=false;document.querySelector('#quiz-score').textContent=`You scored ${quizScore} out of ${quizItems.length} (${Math.round(quizScore/quizItems.length*100)}%). ${quizScore>=5?'Excellent work!':quizScore>=3?'Good progress — review the explanations and try again.':'Keep practising — repetition builds recall.'}`;document.querySelector('#quiz-track-fill').style.width='100%';quizNext.disabled=true;}});
+    document.querySelector('#quiz-restart').addEventListener('click',()=>{quizIndex=0;quizScore=0;renderQuiz();}); renderQuiz();
+
+    const plannerKey='biospark-study-tasks-v1';
+    function readTasks(){try{return JSON.parse(localStorage.getItem(plannerKey)||'[]').filter(t=>t&&typeof t.text==='string');}catch{return [];}}
+    function saveTasks(tasks){try{localStorage.setItem(plannerKey,JSON.stringify(tasks));}catch{}}
+    function renderTasks(){const tasks=readTasks(),done=tasks.filter(t=>t.done).length;document.querySelector('#planner-count').textContent=`${tasks.length} task${tasks.length===1?'':'s'}`;document.querySelector('#planner-progress-fill').style.width=tasks.length?`${done/tasks.length*100}%`:'0%';document.querySelector('#planner-progress-label').textContent=tasks.length?`${done} of ${tasks.length} completed`:'No tasks yet — add your first goal.';document.querySelector('#planner-list').innerHTML=tasks.length?tasks.map((t,i)=>`<div class="planner-item ${t.done?'done':''}"><input type="checkbox" data-task-check="${i}" ${t.done?'checked':''} aria-label="Mark ${escapeHtml(t.text)} complete"><label>${escapeHtml(t.text)}${t.date?`<small>Target: ${escapeHtml(t.date)}</small>`:''}</label><button type="button" class="planner-delete" data-task-delete="${i}" aria-label="Delete task">Delete</button></div>`).join(''):'<div class="empty-state"><strong>Your next breakthrough starts here.</strong>Add a small, specific study goal to get started.</div>';}
+    document.querySelector('#planner-form').addEventListener('submit',e=>{e.preventDefault();const field=document.querySelector('#planner-task'),date=document.querySelector('#planner-date');const text=field.value.trim();if(!text)return;const tasks=readTasks();tasks.push({text,date:date.value,done:false});saveTasks(tasks);field.value='';renderTasks();});
+    document.querySelector('#planner-list').addEventListener('change',e=>{const i=Number(e.target.dataset.taskCheck);if(!Number.isInteger(i))return;const tasks=readTasks();if(tasks[i]){tasks[i].done=e.target.checked;saveTasks(tasks);renderTasks();}});
+    document.querySelector('#planner-list').addEventListener('click',e=>{const i=Number(e.target.dataset.taskDelete);if(!Number.isInteger(i))return;const tasks=readTasks();tasks.splice(i,1);saveTasks(tasks);renderTasks();}); renderTasks();
+
+    const themeToggle=document.querySelector('#theme-toggle');
+    function setTheme(dark){document.body.classList.toggle('dark-theme',dark);themeToggle.textContent=dark?'☀️ Light mode':'🌙 Dark mode';themeToggle.setAttribute('aria-pressed',String(dark));try{localStorage.setItem('biospark-theme',dark?'dark':'light');}catch{}}
+    let savedTheme='light';try{savedTheme=localStorage.getItem('biospark-theme')||'light';}catch{} setTheme(savedTheme==='dark');
+    themeToggle.addEventListener('click',()=>setTheme(!document.body.classList.contains('dark-theme')));
+
+    // Pomodoro focus timer: accurate elapsed-time tracking and pause/resume.
+    (() => {
+      const durations = { pomodoro:25*60, short:5*60, long:15*60 };
+      const labels = { pomodoro:'FOCUS TIME', short:'SHORT BREAK', long:'LONG BREAK' };
+      let mode='pomodoro', remaining=durations[mode], deadline=0, interval=null, running=false, sessions=0;
+      const clock=document.querySelector('#focus-clock');
+      const state=document.querySelector('#focus-state');
+      const start=document.querySelector('#focus-start');
+      const ring=document.querySelector('#focus-ring-progress');
+      const count=document.querySelector('#focus-session-count');
+      const hint=document.querySelector('#focus-hint');
+      const circumference=2*Math.PI*106;
+      ring.style.strokeDasharray=String(circumference);
+      function render(){
+        const mins=Math.floor(remaining/60), secs=remaining%60;
+        clock.textContent=`${String(mins).padStart(2,'0')}:${String(secs).padStart(2,'0')}`;
+        state.textContent=running?labels[mode]:(remaining===0?'SESSION COMPLETE':labels[mode]+' · READY');
+        ring.style.strokeDashoffset=String(circumference*(1-remaining/durations[mode]));
+        start.textContent=running?'Pause':(remaining===durations[mode]?'Start '+(mode==='pomodoro'?'focus':'break'):'Resume');
+        count.textContent=`${sessions} focus session${sessions===1?'':'s'} completed`;
+        document.title=running?`${clock.textContent} · BioSpark Focus`:'BioSpark AI | First-Year Biotech Research & Lab Hub';
+      }
+      function stop(){if(interval!==null){clearInterval(interval);interval=null;}running=false;}
+      function tick(){
+        remaining=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+        if(remaining===0){
+          stop();
+          if(mode==='pomodoro'){sessions++;hint.textContent='Focus session complete. Take a break and give your mind time to reset.';}
+          else hint.textContent='Break complete. When you are ready, return to your next focused session.';
+          render();
+          try{if('Notification'in window&&Notification.permission==='granted')new Notification('BioSpark Focus',{body:mode==='pomodoro'?'Focus session complete — time for a break.':'Break complete — ready for another focus session?'});}catch{}
+          return;
+        }
+        render();
+      }
+      document.querySelectorAll('[data-focus-mode]').forEach(button=>button.addEventListener('click',()=>{
+        stop(); mode=button.dataset.focusMode; remaining=durations[mode];
+        document.querySelectorAll('[data-focus-mode]').forEach(b=>b.classList.toggle('active',b===button));
+        hint.textContent=mode==='pomodoro'?'Choose one task and give it your full attention.':'Step away from the screen, stretch, and hydrate.';
+        render();
+      }));
+      start.addEventListener('click',()=>{
+        if(running){remaining=Math.max(0,Math.ceil((deadline-Date.now())/1000));stop();hint.textContent='Timer paused. Resume whenever you are ready.';render();return;}
+        if(remaining===0)remaining=durations[mode];
+        running=true; deadline=Date.now()+remaining*1000;
+        interval=setInterval(tick,250);hint.textContent=(document.querySelector('#focus-task').value.trim()?`Working on: ${document.querySelector('#focus-task').value.trim()}`:'Stay with one task until the timer ends.');
+        render();
+      });
+      document.querySelector('#focus-reset').addEventListener('click',()=>{stop();remaining=durations[mode];hint.textContent='Timer reset. Start again when you are ready.';render();});
+      document.addEventListener('visibilitychange',()=>{if(!document.hidden&&running)tick();});
+      render();
+    })();
+
+    const updateMicroscope=()=>{const total=Number(document.querySelector('#objective-lens').value)*Number(document.querySelector('#eyepiece-lens').value);document.querySelector('#microscope-result').textContent=`Total magnification: ${total}× (objective × eyepiece)`;};
+    document.querySelector('#objective-lens').addEventListener('change',updateMicroscope);document.querySelector('#eyepiece-lens').addEventListener('change',updateMicroscope);
+    document.querySelector('#dna-pair-btn').addEventListener('click',()=>{const input=document.querySelector('#dna-sequence').value.trim().toUpperCase(),out=document.querySelector('#dna-pair-result');out.hidden=false;if(!input){out.textContent='Enter a sequence first.';return;}if(!/^[ATCG]+$/.test(input)){out.textContent='Please use only A, T, C, and G characters.';return;}const complement={A:'T',T:'A',C:'G',G:'C'};out.innerHTML=`<strong>5′-${escapeHtml(input)}-3′</strong><br><strong>3′-${[...input].map(base=>complement[base]).join('')}-5′</strong><br><small>Complementary strand shown antiparallel.</small>`;});
+    const growthDescriptions={lag:'Cells adapt to their environment; population size changes little while metabolism is active.',log:'Cells divide at a relatively constant, rapid rate under the available conditions; population increases exponentially.',stationary:'The rate of new cell formation is approximately balanced by the rate of cell death, often as resources become limiting.',death:'Viable cell numbers decline as death exceeds new cell formation.'};
+    document.querySelector('#growth-phase').addEventListener('change',e=>{document.querySelector('#growth-description').textContent=growthDescriptions[e.target.value];});
+
+    // Personalized student dashboard, local flashcards and research workspace.
+    const store = {
+      get(key, fallback){try{const v=localStorage.getItem('biospark-'+key);return v?JSON.parse(v):fallback}catch{return fallback}},
+      set(key,value){try{localStorage.setItem('biospark-'+key,JSON.stringify(value))}catch{}}
+    };
+    const byId=id=>document.getElementById(id);
+    function updateDashboard(){
+      const tasks=store.get('study-tasks-v1',[]), cards=store.get('student-flashcards',[]), bookmarks=store.get('student-bookmarks',[]), notes=store.get('research-notes',[]);
+      byId('dash-tasks').textContent=tasks.filter(t=>t.done).length;
+      byId('dash-cards').textContent=cards.length;
+      byId('dash-bookmarks').textContent=bookmarks.length;
+      byId('dash-notes').textContent=notes.length;
+    }
+    const profile=store.get('student-profile',{name:'',goal:''});
+    byId('student-name').value=profile.name;byId('student-goal').value=profile.goal;
+    function saveProfile(){const p={name:byId('student-name').value.trim(),goal:byId('student-goal').value.trim()};store.set('student-profile',p);byId('dash-greeting').textContent=p.name?`Welcome back, ${p.name}.`:'Your next discovery starts here.';byId('dash-greeting').nextElementSibling.textContent=p.goal?`Current goal: ${p.goal}`:'A focused workspace for your biotechnology journey.'}
+    byId('student-name').addEventListener('input',saveProfile);byId('student-goal').addEventListener('input',saveProfile);saveProfile();
+    document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>document.querySelector(`[data-section="${b.dataset.go}"]`)?.click()));
+
+    let activeCards=[],cardIndex=0,cardKnown=new Set();
+    const topicCards={
+      'dna replication':[['What enzyme unwinds DNA?','Helicase separates the two DNA strands.'],['What does primase make?','Short RNA primers for DNA polymerase.'],['What is a replication fork?','A Y-shaped region where DNA is copied.'],['Why is synthesis semi-conservative?','Each daughter DNA has one old and one new strand.'],['Which direction does DNA polymerase synthesize?','5′ to 3′.']],
+      'cell biology':[['What is the plasma membrane?','A selectively permeable phospholipid bilayer.'],['What is the nucleus?','The organelle that houses most eukaryotic DNA.'],['Where is ATP mainly produced aerobically?','In mitochondria.'],['What do ribosomes do?','Translate mRNA into polypeptides.'],['What is the Golgi apparatus?','Modifies, sorts and packages proteins and lipids.']],
+      'enzymes':[['What is an enzyme?','A biological catalyst that lowers activation energy.'],['What is an active site?','The region where substrate binds and reacts.'],['What is denaturation?','Loss of native structure and often function.'],['What is Km in Michaelis–Menten kinetics?','Substrate concentration at half Vmax.'],['How can pH affect enzyme activity?','It alters ionization and structure of active-site residues.']],
+      'genetics':[['What is a gene?','A DNA sequence contributing to a functional product.'],['What is an allele?','An alternative form of a gene.'],['What is a genotype?','The genetic constitution of an organism.'],['What is a phenotype?','Observable traits shaped by genes and environment.'],['What is a mutation?','A change in genetic sequence.']],
+      'microbiology':[['What is a bacterial plasmid?','An independently replicating DNA molecule.'],['What is the Gram-positive cell wall rich in?','Thick peptidoglycan.'],['What is binary fission?','A form of cell division producing two daughter cells.'],['What is a colony?','A visible population arising from microbial growth.'],['What is an aseptic technique?','Practices that prevent contamination by unwanted microbes.']]
+    };
+    function renderCard(){
+      if(!activeCards.length)return;
+      const c=activeCards[cardIndex];byId('flashcard-position').textContent=`${cardIndex+1} / ${activeCards.length}`;
+      byId('flashcard-front').textContent=c.front;byId('flashcard-back').textContent=c.back;byId('flashcard-back').hidden=true;byId('flashcard-front').hidden=false;byId('flashcard-flip').textContent='Reveal answer';
+      byId('flashcard-known').disabled=cardKnown.has(cardIndex);
+    }
+    function flipCard(){const back=byId('flashcard-back');back.hidden=!back.hidden;byId('flashcard-front').hidden=!back.hidden;byId('flashcard-flip').textContent=back.hidden?'Reveal answer':'Show question';}
+    function shuffleActiveCards() {
+      if (!activeCards.length) return;
+      for (let i = activeCards.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [activeCards[i], activeCards[j]] = [activeCards[j], activeCards[i]];
+      }
+      cardIndex = 0;
+      cardKnown.clear();
+      renderCard();
+      const cardEl = byId('flashcard');
+      cardEl.classList.remove('shake-anim');
+      void cardEl.offsetWidth;
+      cardEl.classList.add('shake-anim');
+      byId('flashcard-status').textContent = 'Deck shuffled! Tap or tilt to study.';
+    }
+    byId('flashcard').addEventListener('click',flipCard);byId('flashcard-flip').addEventListener('click',flipCard);
+    byId('flashcard-prev').addEventListener('click',()=>{cardIndex=(cardIndex-1+activeCards.length)%activeCards.length;renderCard()});
+    byId('flashcard-next').addEventListener('click',()=>{cardIndex=(cardIndex+1)%activeCards.length;renderCard()});
+    byId('flashcard-shuffle').addEventListener('click',shuffleActiveCards);
+    byId('flashcard-known').addEventListener('click',()=>{cardKnown.add(cardIndex);byId('flashcard-status').textContent=`Great recall — ${cardKnown.size} of ${activeCards.length} marked as known.`;byId('flashcard-known').disabled=true});
+    byId('flashcard-review').addEventListener('click',()=>{cardKnown.delete(cardIndex);byId('flashcard-status').textContent='Added this card to your review pile.';byId('flashcard-known').disabled=false});
+    function makeCards(topic,notes,count){
+      const clean=notes.split(/[\n.!?]+/).map(x=>x.trim()).filter(x=>x.length>18);
+      if(clean.length){return Array.from({length:Math.min(count,clean.length)},(_,i)=>{const sentence=clean[i];const words=sentence.split(/\s+/);const key=words.slice(0,Math.min(5,words.length)).join(' ');return {front:`Explain: ${key}${words.length>5?'…':''}`,back:sentence}})}
+      const key=Object.keys(topicCards).find(k=>topic.toLowerCase().includes(k));
+      if(key)return Array.from({length:count},(_,i)=>topicCards[key][i%topicCards[key].length]).map(([front,back])=>({front,back}));
+      return Array.from({length:count},(_,i)=>({front:`What is a key idea in ${topic}? (${i+1})`,back:`Write a concise definition, explain its biological role, and add one relevant example for ${topic}.`}));
+    }
+    async function extractFlashcardPdf(file){
+      const status=byId('flashcard-pdf-status');
+      if(!file)return;
+      if(file.size>20*1024*1024){status.textContent='This PDF is larger than 20 MB. Choose a smaller file.';return}
+      if(!window.pdfjsLib){status.textContent='The PDF reader did not load. Check your internet connection and try again.';return}
+      status.textContent=`Reading ${file.name}...`;
+      try{
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        const pdf=await window.pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+        const pages=[];
+        for(let pageNumber=1;pageNumber<=pdf.numPages;pageNumber++){
+          const page=await pdf.getPage(pageNumber);
+          const content=await page.getTextContent();
+          let previousY;
+          const pageText=content.items.map(item=>{
+            const y=item.transform?.[5];
+            const separator=Number.isFinite(y)&&Number.isFinite(previousY)&&Math.abs(y-previousY)>2?'\n':' ';
+            if(Number.isFinite(y))previousY=y;
+            return `${separator}${item.str||''}${item.hasEOL?'\n':''}`;
+          }).join('').trim();
+          if(pageText)pages.push(pageText);
+        }
+        const extracted=pages.join('\n\n').trim();
+        if(!extracted)throw new Error('No selectable text was found. Scanned/image-only PDFs need OCR before they can be used.');
+        const existing=byId('flashcard-source').value.trim();
+        byId('flashcard-source').value=existing?`${existing}\n\n${extracted}`:extracted;
+        if(!byId('flashcard-topic').value.trim())byId('flashcard-topic').value=file.name.replace(/\.pdf$/i,'');
+        status.textContent=`✓ Extracted text from ${file.name} (${pdf.numPages} pages). Choose the number of cards, then select “Generate my deck”.`;
+      }catch(error){status.textContent=error.message||'Could not read this PDF.'}
+    }
+    byId('flashcard-pdf').addEventListener('change',event=>extractFlashcardPdf(event.target.files?.[0]));
+    byId('generate-flashcards').addEventListener('click',()=>{
+      const topic=byId('flashcard-topic').value.trim(),notes=byId('flashcard-source').value.trim(),count=Number(byId('flashcard-count').value);
+      if(!topic&&!notes){byId('flashcard-status').textContent='Enter a topic or paste notes first.';return}
+      activeCards=makeCards(topic||'your notes',notes,count);cardIndex=0;cardKnown.clear();
+      byId('flashcard-deck-title').textContent=topic||'Notes revision deck';byId('flashcard-deck-panel').hidden=false;
+      const saved=store.get('student-flashcards',[]);store.set('student-flashcards',[...saved,...activeCards]);byId('flashcard-status').textContent=`Created ${activeCards.length} study prompts. This local generator uses topic templates or turns your notes into recall prompts.`;
+      renderCard();updateDashboard();
+    });
+    function renderNotes(){const notes=store.get('research-notes',[]);byId('note-count').textContent=`${notes.length} notes`;byId('lab-notes-list').innerHTML=notes.length?notes.map((n,i)=>`<article class="saved-note"><small>${escapeHtml(n.category)} · ${escapeHtml(n.date)}</small><h3>${escapeHtml(n.title)}</h3><p>${escapeHtml(n.body)}</p><button type="button" data-note-delete="${i}">Delete note</button></article>`).join(''):'<div class="empty-state">Your research notebook is ready for its first entry.</div>';updateDashboard()}
+    byId('lab-note-form').addEventListener('submit',e=>{e.preventDefault();const notes=store.get('research-notes',[]);notes.unshift({title:byId('lab-note-title').value.trim(),category:byId('lab-note-category').value,body:byId('lab-note-body').value.trim(),date:new Date().toLocaleDateString()});store.set('research-notes',notes);e.target.reset();renderNotes()});
+    byId('lab-notes-list').addEventListener('click',e=>{const b=e.target.closest('[data-note-delete]');if(!b)return;const notes=store.get('research-notes',[]);notes.splice(Number(b.dataset.noteDelete),1);store.set('research-notes',notes);renderNotes()});
+    function renderBookmarks(){const items=store.get('student-bookmarks',[]);byId('bookmark-count').textContent=`${items.length} saved`;byId('bookmark-list').innerHTML=items.length?items.map((x,i)=>`<div class="saved-bookmark"><strong>${escapeHtml(x.title)}</strong><p><a href="${escapeHtml(x.url)}" target="_blank" rel="noopener noreferrer">Open resource ↗</a></p><button type="button" data-bookmark-delete="${i}">Remove</button></div>`).join(''):'<div class="empty-state">Save a useful paper or resource to build your reading queue.</div>';updateDashboard()}
+    byId('bookmark-form').addEventListener('submit',e=>{e.preventDefault();const items=store.get('student-bookmarks',[]);items.unshift({title:byId('bookmark-title').value.trim(),url:byId('bookmark-url').value.trim()});store.set('student-bookmarks',items);e.target.reset();renderBookmarks()});
+    byId('bookmark-list').addEventListener('click',e=>{const b=e.target.closest('[data-bookmark-delete]');if(!b)return;const items=store.get('student-bookmarks',[]);items.splice(Number(b.dataset.bookmarkDelete),1);store.set('student-bookmarks',items);renderBookmarks()});
+    // Bookmark buttons added to live literature cards.
+    document.addEventListener('click',e=>{const b=e.target.closest('[data-bookmark-paper]');if(!b)return;const items=store.get('student-bookmarks',[]);items.unshift({title:b.dataset.title,url:b.dataset.url});store.set('student-bookmarks',items);renderBookmarks();b.textContent='✓ Saved';b.disabled=true});
+    renderNotes();renderBookmarks();updateDashboard();
+    // Keep dashboard counters in sync with planner changes.
+    const plannerObserver=new MutationObserver(updateDashboard);if(byId('planner-list'))plannerObserver.observe(byId('planner-list'),{childList:true,subtree:true});
+
+    /* =========================================================================
+       3D ANIMATION & MOTION SENSOR INTEGRATION (Three.js + DeviceOrientation)
+       ========================================================================= */
+    class MotionSensorController {
+      constructor() {
+        this.prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        this.enabled = !this.prefersReduced;
+        this.gyroAvailable = false;
+        this.gyroAuthorized = false;
+
+        // Normalized target & smoothed tilt values [-1, 1]
+        this.targetX = 0;
+        this.targetY = 0;
+        this.currentX = 0;
+        this.currentY = 0;
+
+        // Raw angles in degrees for telemetry
+        this.degX = 0;
+        this.degY = 0;
+
+        // Scroll velocity tracker
+        this.lastScrollY = window.scrollY;
+        this.scrollVelocity = 0;
+
+        // Shake detection state
+        this.lastShakeTime = 0;
+        this.lastTiltFlipTime = 0;
+
+        this.pillBtn = document.getElementById('motion-sensor-btn');
+        this.pillLabel = document.getElementById('motion-sensor-label');
+        this.dashModeLabel = document.getElementById('dash-sensor-mode');
+
+        this.initEvents();
+        this.updateUI();
+        this.startLoop();
+      }
+
+      initEvents() {
+        // Desktop & Touch pointer parallax
+        window.addEventListener('pointermove', (e) => {
+          if (!this.enabled || this.gyroAuthorized) return;
+          const nx = (e.clientX / window.innerWidth) * 2 - 1;
+          const ny = (e.clientY / window.innerHeight) * 2 - 1;
+          this.targetX = Math.max(-1, Math.min(1, nx));
+          this.targetY = Math.max(-1, Math.min(1, ny));
+        }, { passive: true });
+
+        // Scroll velocity
+        window.addEventListener('scroll', () => {
+          if (!this.enabled) return;
+          const currentY = window.scrollY;
+          this.scrollVelocity = Math.max(-25, Math.min(25, currentY - this.lastScrollY));
+          this.lastScrollY = currentY;
+        }, { passive: true });
+
+        // DeviceOrientation (Gyroscope)
+        window.addEventListener('deviceorientation', (e) => {
+          if (!this.enabled || e.gamma === null || e.beta === null) return;
+          this.gyroAvailable = true;
+          this.gyroAuthorized = true;
+          // Gamma: left/right tilt [-90, 90], Beta: front/back tilt [-180, 180] (offset ~45deg natural holding angle)
+          const clampedGamma = Math.max(-45, Math.min(45, e.gamma));
+          const clampedBeta = Math.max(-45, Math.min(45, e.beta - 45));
+          this.targetX = clampedGamma / 45;
+          this.targetY = clampedBeta / 45;
+          this.handleFlashcardGesture(clampedGamma);
+          this.updateUI();
+        }, { passive: true });
+
+        // DeviceMotion (Accelerometer Shake Detection)
+        window.addEventListener('devicemotion', (e) => {
+          if (!this.enabled) return;
+          const acc = e.accelerationIncludingGravity || e.acceleration;
+          if (!acc) return;
+          const magnitude = Math.sqrt((acc.x || 0) ** 2 + (acc.y || 0) ** 2 + (acc.z || 0) ** 2);
+          const now = Date.now();
+          if (magnitude > 24 && now - this.lastShakeTime > 1100) {
+            this.lastShakeTime = now;
+            this.onDeviceShake();
+          }
+        }, { passive: true });
+
+        // Card-level hover glare & 3D perspective tilt
+        document.querySelectorAll('.tilt-card').forEach((card) => {
+          card.addEventListener('pointermove', (e) => {
+            if (!this.enabled) return;
+            const rect = card.getBoundingClientRect();
+            const px = (e.clientX - rect.left) / rect.width;
+            const py = (e.clientY - rect.top) / rect.height;
+            const rotY = (px - 0.5) * 9;
+            const rotX = (0.5 - py) * 9;
+            card.style.setProperty('--glare-x', `${(px * 100).toFixed(1)}%`);
+            card.style.setProperty('--glare-y', `${(py * 100).toFixed(1)}%`);
+            card.style.setProperty('--glare-opacity', '1');
+            card.style.transform = `perspective(1000px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) translateY(-2px)`;
+          });
+          card.addEventListener('pointerleave', () => {
+            card.style.setProperty('--glare-opacity', '0');
+            card.style.transform = '';
+          });
+        });
+
+        // Navbar Motion Sensor Button (Requests iOS 13+ permission or toggles active/paused)
+        if (this.pillBtn) {
+          this.pillBtn.addEventListener('click', async () => {
+            if (typeof DeviceOrientationEvent !== 'undefined' &&
+                typeof DeviceOrientationEvent.requestPermission === 'function' &&
+                !this.gyroAuthorized) {
+              try {
+                const state = await DeviceOrientationEvent.requestPermission();
+                if (state === 'granted') {
+                  this.gyroAuthorized = true;
+                  this.enabled = true;
+                  document.body.classList.remove('motion-paused');
+                  this.updateUI();
+                  return;
+                }
+              } catch (err) {
+                // Fall back to toggling pointer/3D state
+              }
+            }
+            this.enabled = !this.enabled;
+            document.body.classList.toggle('motion-paused', !this.enabled);
+            if (!this.enabled) {
+              document.querySelectorAll('.tilt-card').forEach(c => { c.style.transform = ''; });
+            }
+            this.updateUI();
+          });
+        }
+      }
+
+      handleFlashcardGesture(gammaDeg) {
+        const flashcardsSection = document.getElementById('flashcards');
+        const deckPanel = document.getElementById('flashcard-deck-panel');
+        if (!flashcardsSection?.classList.contains('active') || deckPanel?.hidden) return;
+        const now = Date.now();
+        if (Math.abs(gammaDeg) > 34 && now - this.lastTiltFlipTime > 1200) {
+          this.lastTiltFlipTime = now;
+          flipCard();
+        }
+      }
+
+      onDeviceShake() {
+        const flashcardsSection = document.getElementById('flashcards');
+        const deckPanel = document.getElementById('flashcard-deck-panel');
+        if (flashcardsSection?.classList.contains('active') && !deckPanel?.hidden) {
+          shuffleActiveCards();
+        }
+      }
+
+      updateUI() {
+        if (!this.pillLabel) return;
+        if (!this.enabled) {
+          this.pillLabel.textContent = '3D & Motion: Paused';
+          if (this.dashModeLabel) this.dashModeLabel.textContent = 'Paused';
+          return;
+        }
+        const needsIOSPerm = typeof DeviceOrientationEvent !== 'undefined' &&
+                             typeof DeviceOrientationEvent.requestPermission === 'function' &&
+                             !this.gyroAuthorized;
+        if (this.gyroAuthorized) {
+          this.pillLabel.textContent = 'Gyroscope: Active';
+          if (this.dashModeLabel) this.dashModeLabel.textContent = 'Live Gyroscope';
+        } else if (needsIOSPerm) {
+          this.pillLabel.textContent = 'Enable Gyro 3D';
+          if (this.dashModeLabel) this.dashModeLabel.textContent = 'Tap Pill for Gyro';
+        } else {
+          this.pillLabel.textContent = '3D & Motion: Active';
+          if (this.dashModeLabel) this.dashModeLabel.textContent = 'Pointer + Sensor';
+        }
+      }
+
+      startLoop() {
+        const update = () => {
+          if (this.enabled) {
+            this.currentX += (this.targetX - this.currentX) * 0.08;
+            this.currentY += (this.targetY - this.currentY) * 0.08;
+            this.scrollVelocity *= 0.9;
+            this.degX = (this.currentX * 45).toFixed(1);
+            this.degY = (this.currentY * 45).toFixed(1);
+
+            const telemetryEl = document.getElementById('mol-telemetry');
+            if (telemetryEl) {
+              telemetryEl.textContent = `Tilt X: ${this.degX}° · Y: ${this.degY}°`;
+            }
+
+            // Apply gentle device-gyro tilt to cards when gyro is active
+            if (this.gyroAuthorized) {
+              document.querySelectorAll('.tilt-card').forEach((card) => {
+                if (!card.matches(':hover')) {
+                  card.style.transform = `perspective(1000px) rotateX(${(-this.currentY * 5).toFixed(2)}deg) rotateY(${(this.currentX * 5).toFixed(2)}deg)`;
+                }
+              });
+            }
+          }
+          requestAnimationFrame(update);
+        };
+        requestAnimationFrame(update);
+      }
+    }
+
+    /* Helper: Build a detailed 3D DNA Double Helix Group in Three.js */
+    function buildDNAHelixGroup(THREE, options = {}) {
+      const pairs = options.pairs || 20;
+      const radius = options.radius || 1.35;
+      const stepY = options.stepY || 0.34;
+      const twist = options.twist || 0.44;
+      const group = new THREE.Group();
+
+      const backboneMatA = new THREE.MeshStandardMaterial({ color: 0x14b8a6, roughness: 0.3, metalness: 0.2 });
+      const backboneMatB = new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.3, metalness: 0.2 });
+      const baseMats = [
+        new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.35 }), // Adenine
+        new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.35 }), // Thymine
+        new THREE.MeshStandardMaterial({ color: 0x8b5cf6, roughness: 0.35 }), // Guanine
+        new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.35 })  // Cytosine
+      ];
+
+      const sphereGeo = new THREE.SphereGeometry(0.16, 16, 16);
+      const rungGeo = new THREE.CylinderGeometry(0.055, 0.055, radius, 10);
+      rungGeo.rotateZ(Math.PI / 2);
+
+      const totalHeight = (pairs - 1) * stepY;
+      for (let i = 0; i < pairs; i++) {
+        const y = i * stepY - totalHeight / 2;
+        const angle = i * twist;
+
+        const x1 = Math.cos(angle) * radius;
+        const z1 = Math.sin(angle) * radius;
+        const x2 = Math.cos(angle + Math.PI) * radius;
+        const z2 = Math.sin(angle + Math.PI) * radius;
+
+        const node1 = new THREE.Mesh(sphereGeo, backboneMatA);
+        node1.position.set(x1, y, z1);
+        group.add(node1);
+
+        const node2 = new THREE.Mesh(sphereGeo, backboneMatB);
+        node2.position.set(x2, y, z2);
+        group.add(node2);
+
+        // Two half-rungs representing complementary base pairs
+        const pairType = i % 2 === 0 ? [0, 1] : [2, 3];
+        const halfA = new THREE.Mesh(rungGeo, baseMats[pairType[0]]);
+        halfA.position.set(x1 * 0.5, y, z1 * 0.5);
+        halfA.rotation.y = -angle;
+        group.add(halfA);
+
+        const halfB = new THREE.Mesh(rungGeo, baseMats[pairType[1]]);
+        halfB.position.set(x2 * 0.5, y, z2 * 0.5);
+        halfB.rotation.y = -angle;
+        group.add(halfB);
+      }
+      return group;
+    }
+
+    /* Helper: Build Bacteriophage T4 3D Model */
+    function buildBacteriophageGroup(THREE) {
+      const group = new THREE.Group();
+      const capsidMat = new THREE.MeshStandardMaterial({ color: 0x14b8a6, roughness: 0.25, metalness: 0.3, flatShading: true });
+      const sheathMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.35, metalness: 0.2 });
+      const fiberMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.4 });
+
+      // Icosahedral head
+      const head = new THREE.Mesh(new THREE.IcosahedronGeometry(1.3, 0), capsidMat);
+      head.position.y = 1.65;
+      head.scale.set(0.95, 1.25, 0.95);
+      group.add(head);
+
+      // Collar & contractile tail sheath
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.2, 16), fiberMat);
+      collar.position.y = 0.22;
+      group.add(collar);
+
+      for (let i = 0; i < 7; i++) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.08, 10, 20), sheathMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = 0.0 - i * 0.24;
+        group.add(ring);
+      }
+
+      // Baseplate & 6 tail fibers
+      const baseplate = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 0.16, 6), fiberMat);
+      baseplate.position.y = -1.68;
+      group.add(baseplate);
+
+      for (let i = 0; i < 6; i++) {
+        const theta = (i / 6) * Math.PI * 2;
+        const legGroup = new THREE.Group();
+        legGroup.position.set(Math.cos(theta) * 0.45, -1.68, Math.sin(theta) * 0.45);
+        legGroup.rotation.y = -theta;
+
+        const upperLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.1, 8), fiberMat);
+        upperLeg.position.set(0.42, 0.25, 0);
+        upperLeg.rotation.z = -Math.PI / 3;
+        legGroup.add(upperLeg);
+
+        const lowerLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.02, 1.35, 8), fiberMat);
+        lowerLeg.position.set(0.98, -0.35, 0);
+        lowerLeg.rotation.z = Math.PI / 10;
+        legGroup.add(lowerLeg);
+
+        group.add(legGroup);
+      }
+      return group;
+    }
+
+    /* Helper: Build CRISPR-Cas9 Ribonucleoprotein Complex */
+    function buildCRISPRComplexGroup(THREE) {
+      const group = new THREE.Group();
+      const cas9Mat = new THREE.MeshStandardMaterial({
+        color: 0x0ea5e9,
+        roughness: 0.4,
+        metalness: 0.1,
+        transparent: true,
+        opacity: 0.52
+      });
+      // Bilobed Cas9 protein domains (REC & NUC lobes)
+      const recLobe = new THREE.Mesh(new THREE.DodecahedronGeometry(1.55, 2), cas9Mat);
+      recLobe.position.set(-0.75, 0.45, 0);
+      recLobe.scale.set(1.15, 0.9, 0.95);
+      group.add(recLobe);
+
+      const nucLobe = new THREE.Mesh(new THREE.DodecahedronGeometry(1.4, 2), cas9Mat);
+      nucLobe.position.set(0.85, -0.4, 0.1);
+      nucLobe.scale.set(1.1, 0.95, 0.9);
+      group.add(nucLobe);
+
+      // Target DNA strand passing through Cas9 cleft
+      const dnaHelix = buildDNAHelixGroup(THREE, { pairs: 14, radius: 0.65, stepY: 0.32, twist: 0.5 });
+      dnaHelix.rotation.z = Math.PI / 3.2;
+      group.add(dnaHelix);
+
+      // Single-guide RNA (sgRNA) scaffold loop
+      const rnaPoints = [];
+      for (let t = 0; t <= 20; t++) {
+        const u = (t / 20) * Math.PI * 1.8;
+        rnaPoints.push(new THREE.Vector3(Math.cos(u) * 1.1, Math.sin(u) * 1.25 + 0.3, Math.sin(u * 2) * 0.55));
+      }
+      const rnaCurve = new THREE.CatmullRomCurve3(rnaPoints);
+      const rnaTube = new THREE.Mesh(
+        new THREE.TubeGeometry(rnaCurve, 48, 0.11, 10, false),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3 })
+      );
+      group.add(rnaTube);
+      return group;
+    }
+
+    /* Helper: Build ATP Nucleotide Ball-and-Stick Molecule */
+    function buildATPMoleculeGroup(THREE) {
+      const group = new THREE.Group();
+      const atomMats = {
+        C: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.3 }),
+        N: new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.3 }),
+        O: new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.3 }),
+        P: new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.25, metalness: 0.2 })
+      };
+      const bondMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.4 });
+
+      const addAtom = (type, x, y, z, r = 0.24) => {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 16), atomMats[type]);
+        m.position.set(x, y, z);
+        group.add(m);
+        return m.position;
+      };
+      const addBond = (p1, p2) => {
+        const dist = p1.distanceTo(p2);
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, dist, 10), bondMat);
+        cyl.position.copy(p1).add(p2).multiplyScalar(0.5);
+        cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p2.clone().sub(p1).normalize());
+        group.add(cyl);
+      };
+
+      // Triphosphate chain (3 high-energy phosphate groups)
+      const pAlpha = addAtom('P', -0.4, 0.1, 0, 0.32);
+      const pBeta = addAtom('P', -1.45, 0.55, 0.2, 0.32);
+      const pGamma = addAtom('P', -2.5, 0.1, -0.1, 0.32);
+
+      const o1 = addAtom('O', -0.92, 0.32, 0.1, 0.2);
+      const o2 = addAtom('O', -1.98, 0.32, 0.05, 0.2);
+      const oA1 = addAtom('O', -0.4, 0.85, -0.35, 0.2);
+      const oB1 = addAtom('O', -1.45, 1.3, 0.55, 0.2);
+      const oG1 = addAtom('O', -3.15, 0.55, -0.35, 0.2);
+      const oG2 = addAtom('O', -2.65, -0.65, 0.3, 0.2);
+
+      addBond(pAlpha, o1); addBond(o1, pBeta);
+      addBond(pBeta, o2); addBond(o2, pGamma);
+      addBond(pAlpha, oA1); addBond(pBeta, oB1);
+      addBond(pGamma, oG1); addBond(pGamma, oG2);
+
+      // Ribose sugar ring
+      const c5 = addAtom('C', 0.5, -0.2, 0.15);
+      const c4 = addAtom('C', 1.25, 0.3, -0.1);
+      const oRing = addAtom('O', 1.9, -0.15, 0.35, 0.22);
+      const c1 = addAtom('C', 2.45, 0.45, 0.1);
+      const c2 = addAtom('C', 2.05, 1.25, -0.35);
+      const c3 = addAtom('C', 1.3, 1.15, -0.45);
+      addBond(pAlpha, c5); addBond(c5, c4); addBond(c4, oRing);
+      addBond(oRing, c1); addBond(c1, c2); addBond(c2, c3); addBond(c3, c4);
+
+      // Adenine purine double ring
+      const n9 = addAtom('N', 3.25, 0.2, 0.3);
+      const c8 = addAtom('C', 3.85, 0.75, 0.65);
+      const n7 = addAtom('N', 4.55, 0.35, 0.6);
+      const c5a = addAtom('C', 4.4, -0.45, 0.2);
+      const c4a = addAtom('C', 3.55, -0.55, 0.02);
+      const c6 = addAtom('C', 5.0, -1.15, -0.05);
+      const n6 = addAtom('N', 5.8, -1.05, 0.15);
+      const n1 = addAtom('N', 4.75, -1.95, -0.45);
+      const c2a = addAtom('C', 3.9, -2.02, -0.62);
+      const n3 = addAtom('N', 3.28, -1.32, -0.38);
+
+      addBond(c1, n9); addBond(n9, c8); addBond(c8, n7); addBond(n7, c5a);
+      addBond(c5a, c4a); addBond(c4a, n9); addBond(c5a, c6); addBond(c6, n6);
+      addBond(c6, n1); addBond(n1, c2a); addBond(c2a, n3); addBond(n3, c4a);
+
+      group.position.x = -1.2;
+      return group;
+    }
+
+    /* Interactive Orbit & Zoom Controller for 3D Containers */
+    class Interactive3DViewport {
+      constructor(containerEl, motionController, options = {}) {
+        this.container = containerEl;
+        this.motion = motionController;
+        this.autoRotate = options.autoRotate !== false;
+        this.cameraDistance = options.cameraDistance || 7.2;
+        this.minDist = options.minDist || 3.5;
+        this.maxDist = options.maxDist || 14;
+
+        this.scene = new THREE.Scene();
+        this.camera = new THREE.PerspectiveCamera(44, 1, 0.1, 100);
+        this.camera.position.z = this.cameraDistance;
+
+        this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        this.container.appendChild(this.renderer.domElement);
+
+        // Studio three-point lighting
+        const ambient = new THREE.AmbientLight(0xdff7f5, 0.75);
+        this.scene.add(ambient);
+
+        const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
+        keyLight.position.set(5, 7, 8);
+        this.scene.add(keyLight);
+
+        const rimLight = new THREE.DirectionalLight(0x2dd4bf, 0.7);
+        rimLight.position.set(-6, -4, -5);
+        this.scene.add(rimLight);
+
+        this.rootGroup = new THREE.Group();
+        this.scene.add(this.rootGroup);
+
+        // Orbit state
+        this.isDragging = false;
+        this.prevX = 0;
+        this.prevY = 0;
+        this.rotX = 0.25;
+        this.rotY = 0.4;
+        this.velX = 0;
+        this.velY = 0;
+
+        this.bindEvents();
+        this.resize();
+      }
+
+      setModel(group) {
+        while (this.rootGroup.children.length) {
+          this.rootGroup.remove(this.rootGroup.children[0]);
+        }
+        this.rootGroup.add(group);
+      }
+
+      bindEvents() {
+        const dom = this.renderer.domElement;
+        dom.addEventListener('pointerdown', (e) => {
+          this.isDragging = true;
+          this.prevX = e.clientX;
+          this.prevY = e.clientY;
+          dom.setPointerCapture(e.pointerId);
+        });
+        dom.addEventListener('pointermove', (e) => {
+          if (!this.isDragging) return;
+          const dx = e.clientX - this.prevX;
+          const dy = e.clientY - this.prevY;
+          this.prevX = e.clientX;
+          this.prevY = e.clientY;
+          this.velY = dx * 0.008;
+          this.velX = dy * 0.008;
+          this.rotY += this.velY;
+          this.rotX += this.velX;
+        });
+        const stopDrag = () => { this.isDragging = false; };
+        dom.addEventListener('pointerup', stopDrag);
+        dom.addEventListener('pointercancel', stopDrag);
+
+        dom.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          this.cameraDistance = Math.max(this.minDist, Math.min(this.maxDist, this.cameraDistance + e.deltaY * 0.005));
+        }, { passive: false });
+
+        window.addEventListener('resize', () => this.resize());
+      }
+
+      resize() {
+        const rect = this.container.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+        this.camera.aspect = rect.width / rect.height;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(rect.width, rect.height);
+      }
+
+      renderFrame() {
+        if (!this.isDragging) {
+          if (this.autoRotate && this.motion.enabled) {
+            this.rotY += 0.008;
+          }
+          this.rotY += this.velY;
+          this.rotX += this.velX;
+          this.velX *= 0.92;
+          this.velY *= 0.92;
+        }
+
+        // Combine orbit rotation with motion sensor tilt
+        const sensorOffsetX = this.motion.enabled ? this.motion.currentY * 0.45 : 0;
+        const sensorOffsetY = this.motion.enabled ? this.motion.currentX * 0.65 : 0;
+
+        this.rootGroup.rotation.x = this.rotX + sensorOffsetX;
+        this.rootGroup.rotation.y = this.rotY + sensorOffsetY;
+        this.camera.position.z += (this.cameraDistance - this.camera.position.z) * 0.12;
+
+        this.renderer.render(this.scene, this.camera);
+      }
+    }
+
+    /* Ambient Full-Screen 3D Molecular Particle Field */
+    class AmbientMolecularBackdrop {
+      constructor(canvas, motionController) {
+        this.canvas = canvas;
+        this.motion = motionController;
+        this.scene = new THREE.Scene();
+        this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 100);
+        this.camera.position.z = 16;
+
+        this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true });
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+
+        this.group = new THREE.Group();
+        this.scene.add(this.group);
+
+        // Floating biomolecular spheres & connecting bonds
+        const count = 52;
+        this.nodes = [];
+        const nodeGeo = new THREE.SphereGeometry(0.14, 12, 12);
+        const tealMat = new THREE.MeshBasicMaterial({ color: 0x14b8a6, transparent: true, opacity: 0.45 });
+        const blueMat = new THREE.MeshBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.38 });
+
+        for (let i = 0; i < count; i++) {
+          const mesh = new THREE.Mesh(nodeGeo, i % 2 === 0 ? tealMat : blueMat);
+          mesh.position.set(
+            (Math.random() - 0.5) * 28,
+            (Math.random() - 0.5) * 18,
+            (Math.random() - 0.5) * 12
+          );
+          const scale = 0.6 + Math.random() * 1.1;
+          mesh.scale.setScalar(scale);
+          this.group.add(mesh);
+          this.nodes.push({
+            mesh,
+            baseY: mesh.position.y,
+            phase: Math.random() * Math.PI * 2,
+            speed: 0.4 + Math.random() * 0.6
+          });
+        }
+
+        // Subtle bond lines between nearby particles
+        const linePositions = [];
+        for (let i = 0; i < this.nodes.length; i++) {
+          for (let j = i + 1; j < this.nodes.length; j++) {
+            const p1 = this.nodes[i].mesh.position;
+            const p2 = this.nodes[j].mesh.position;
+            if (p1.distanceTo(p2) < 5.2) {
+              linePositions.push(p1.x, p1.y, p1.z, p2.x, p2.y, p2.z);
+            }
+          }
+        }
+        const lineGeo = new THREE.BufferGeometry();
+        lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePositions, 3));
+        const lineMat = new THREE.LineBasicMaterial({ color: 0x14b8a6, transparent: true, opacity: 0.16 });
+        this.group.add(new THREE.LineSegments(lineGeo, lineMat));
+
+        window.addEventListener('resize', () => {
+          this.camera.aspect = window.innerWidth / window.innerHeight;
+          this.camera.updateProjectionMatrix();
+          this.renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+      }
+
+      renderFrame(timeSec) {
+        if (this.motion.enabled) {
+          for (const n of this.nodes) {
+            n.mesh.position.y = n.baseY + Math.sin(timeSec * n.speed + n.phase) * 0.35;
+          }
+          // Smooth parallax from pointer/gyroscope + scroll velocity
+          const targetRotY = this.motion.currentX * 0.22;
+          const targetRotX = this.motion.currentY * 0.16 + this.motion.scrollVelocity * 0.008;
+          this.group.rotation.y += (targetRotY - this.group.rotation.y) * 0.06;
+          this.group.rotation.x += (targetRotX - this.group.rotation.x) * 0.06;
+        }
+        this.renderer.render(this.scene, this.camera);
+      }
+    }
+
+    // Initialize 3D & Motion Engine on window load
+    window.addEventListener('load', () => {
+      if (typeof THREE === 'undefined') return;
+
+      const motionController = new MotionSensorController();
+      window.bioMotionController = motionController;
+
+      // 1. Full-screen Ambient Molecular Backdrop
+      const bgCanvas = document.getElementById('bg-molecular-canvas');
+      const ambientBackdrop = bgCanvas ? new AmbientMolecularBackdrop(bgCanvas, motionController) : null;
+
+      // 2. Dashboard Live DNA Double Helix Widget
+      const dashHelixEl = document.getElementById('dash-helix-viewer');
+      if (dashHelixEl) {
+        const dashViewport = new Interactive3DViewport(dashHelixEl, motionController, {
+          cameraDistance: 7.4,
+          minDist: 4.5,
+          maxDist: 12
+        });
+        dashViewport.setModel(buildDNAHelixGroup(THREE, { pairs: 18, radius: 1.25, stepY: 0.32 }));
+        window.dashHelixViewer3D = dashViewport;
+      }
+
+      // 3. Virtual Dry Lab Interactive 3D Molecular Explorer
+      const molViewerEl = document.getElementById('mol-viewer-3d');
+      if (molViewerEl) {
+        const molViewport = new Interactive3DViewport(molViewerEl, motionController, {
+          cameraDistance: 7.8,
+          minDist: 4.0,
+          maxDist: 14
+        });
+        window.molecularViewer3D = molViewport;
+
+        const modelDescriptions = {
+          dna: 'B-DNA Double Helix · Antiparallel sugar-phosphate backbones & A-T / G-C base pairs',
+          phage: 'Bacteriophage T4 · Icosahedral protein capsid, contractile tail sheath & tail fibers',
+          crispr: 'CRISPR-Cas9 Ribonucleoprotein · Cas9 bilobed endonuclease bound to sgRNA & target DNA',
+          atp: 'Adenosine Triphosphate (ATP) · Adenine purine base, ribose sugar & triphosphate energy chain'
+        };
+
+        const load3DModel = (type) => {
+          let model;
+          if (type === 'phage') model = buildBacteriophageGroup(THREE);
+          else if (type === 'crispr') model = buildCRISPRComplexGroup(THREE);
+          else if (type === 'atp') model = buildATPMoleculeGroup(THREE);
+          else model = buildDNAHelixGroup(THREE, { pairs: 22, radius: 1.35, stepY: 0.34 });
+
+          molViewport.setModel(model);
+          const descEl = document.getElementById('mol-3d-desc');
+          if (descEl) descEl.textContent = modelDescriptions[type] || modelDescriptions.dna;
+        };
+
+        load3DModel('dna');
+
+        document.getElementById('mol-model-buttons')?.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-model]');
+          if (!btn) return;
+          document.querySelectorAll('#mol-model-buttons .viewer-btn').forEach(b => b.classList.toggle('active', b === btn));
+          load3DModel(btn.dataset.model);
+        });
+
+        const autoRotateBtn = document.getElementById('mol-autorotate-btn');
+        autoRotateBtn?.addEventListener('click', () => {
+          molViewport.autoRotate = !molViewport.autoRotate;
+          autoRotateBtn.classList.toggle('active', molViewport.autoRotate);
+          autoRotateBtn.textContent = molViewport.autoRotate ? '⟳ Auto-Rotate: ON' : '⟳ Auto-Rotate: OFF';
+        });
+      }
+
+      // Unified 60fps animation loop for all active 3D viewports
+      const clock = new THREE.Clock();
+      function animate3D() {
+        const elapsed = clock.getElapsedTime();
+        if (ambientBackdrop) ambientBackdrop.renderFrame(elapsed);
+        if (window.dashHelixViewer3D && document.getElementById('dashboard')?.classList.contains('active')) {
+          window.dashHelixViewer3D.renderFrame();
+        }
+        if (window.molecularViewer3D && document.getElementById('molecules')?.classList.contains('active')) {
+          window.molecularViewer3D.renderFrame();
+        }
+        requestAnimationFrame(animate3D);
+      }
+      animate3D();
+    });
   </script>
 </body>
 </html>
